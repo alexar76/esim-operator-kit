@@ -24,6 +24,7 @@ import { asSupplier } from "./supplier.js";
 import { fulfil, status, transactionIdFor, refund, release } from "./order.js";
 import { usdcUnits } from "./refund.js";
 import { boundCanonical, canonicalJson } from "./canonical.js";
+import { stripTrailingSlashes } from "./trim.js";
 
 export { boundCanonical, canonicalJson } from "./canonical.js";
 
@@ -69,7 +70,7 @@ export function createNode({
   const supplier = asSupplier(configured);
   const settlementReader = reconciler || paywall?.reconciler;
   if (settlementReader && typeof store.all !== "function") throw new Error("automatic reconciliation requires store.all()");
-  const origin = String(publicUrl || "").replace(/\/+$/, "");
+  const origin = stripTrailingSlashes(String(publicUrl || ""));
   let catalog = { at: 0, offers: [], byId: new Map() };
   let loading = null;
   const qkey = quoteKey(secret);

@@ -7,6 +7,7 @@
 // Suppliers (where the eSIMs come from): esimAccessSupplier(createClient(…)), airaloSupplier, esimGoSupplier,
 // httpSupplier({url, secret}) for your own system, or any object with catalog/order/profiles/cancel/balance.
 export { createNode, canonicalJson, boundCanonical, ed25519Signer, paymentRefOf, CAPABILITIES } from "./node.js";
+export { stripTrailingSlashes } from "./trim.js";
 export { asSupplier, esimAccessSupplier, planFromEsimAccess, profileFromEsimAccess, SupplierError } from "./supplier.js";
 export { createClient as createEsimAccessClient, keysFromFiles, PRICE_UNITS } from "./esimaccess.js";
 export { httpSupplier, signSupplierRequest, verifySupplierRequest } from "./http-supplier.js";

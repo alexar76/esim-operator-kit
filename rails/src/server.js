@@ -26,6 +26,7 @@ import { fileStore } from "./order.js";
 import { buildPaywall } from "./paywall.js";
 import { buildRefunder } from "./refund.js";
 import { snapshotCatalog } from "./snapshot.js";
+import { stripTrailingSlashes } from "./trim.js";
 
 const env = process.env;
 const once = (file, make) => {
@@ -43,7 +44,7 @@ const supplier = snapshotCatalog(supplierFromEnv(env), { file: env.CATALOG_SNAPS
 const pricing = pricingFromEnv(env);
 const events = webhooksFromEnv(env);
 const store = fileStore(env.ORDER_STORE || "/data/orders.json", fsp);
-const publicUrl = (env.PUBLIC_URL || "").replace(/\/+$/, "");
+const publicUrl = stripTrailingSlashes((env.PUBLIC_URL || ""));
 const reconciler = createBaseReconciler({ rpcUrl: env.BASE_RPC || undefined });
 let node = null;
 const paywall = demo ? null : await buildPaywall({

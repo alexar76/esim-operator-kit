@@ -45,7 +45,9 @@
       var v = q.value.trim().toLocaleLowerCase();
       var hit = D.countries.find(function (c) { return c.some(function (name) { return name.toLocaleLowerCase() === v; }); });
       document.querySelector(".search-status").hidden = !!hit || !v;
-      if (hit) location.href = prefix + "c/" + hit[0].toLowerCase();
+      // Only a known ISO alpha-2 code from the catalog reaches location.href (CodeQL js/xss-through-dom).
+      var code = hit ? String(hit[0] || "").toLowerCase() : "";
+      if (/^[a-z]{2}$/.test(code)) location.href = prefix + "c/" + code;
     };
     q.addEventListener("change", go);
     q.form.addEventListener("submit", function (e) { e.preventDefault(); go(); });
@@ -88,8 +90,16 @@
       goBtn.disabled = true;
       api("/api/orders", { method: "POST", body: { offer_id: chosen, method: m.value } }).then(function (r) {
         if (r.status === 201) {
-          try { localStorage.setItem("order:" + r.body.order.id, r.body.token); } catch (e) { /* private mode */ }
-          location.href = prefix + "o/" + r.body.order.id + "#t=" + encodeURIComponent(r.body.token);
+          var oid = String(r.body.order && r.body.order.id || "");
+          var tok = String(r.body.token || "");
+          // Order ids are 16 url-safe chars from the server; reject anything else before navigation.
+          if (!/^[A-Za-z0-9_-]{16}$/.test(oid)) {
+            err.textContent = D.strings.errors.generic;
+            err.hidden = false;
+            return;
+          }
+          try { localStorage.setItem("order:" + oid, tok); } catch (e) { /* private mode */ }
+          location.href = prefix + "o/" + oid + "#t=" + encodeURIComponent(tok);
           return;
         }
         err.textContent = (D.strings.errors[r.body.error] || D.strings.errors.generic);

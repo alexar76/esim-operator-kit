@@ -18,6 +18,7 @@
 // anything else "no" — a "no" is never charged to the buyer.
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { SupplierError } from "./supplier.js";
+import { stripTrailingSlashes } from "./trim.js";
 
 export const signSupplierRequest = (secret, timestamp, method, path, body = "") =>
   `v1=${createHmac("sha256", secret).update(`${timestamp}.${method.toUpperCase()} ${path}.${body}`).digest("hex")}`;
@@ -41,7 +42,7 @@ export function httpSupplier({ url, secret, fetchImpl = globalThis.fetch, timeou
   const base = new URL(String(url || ""));
   if (!/^https?:$/.test(base.protocol)) throw new Error("SUPPLIER_URL must be an http(s) URL");
   if (String(secret || "").length < 16) throw new Error("the supplier secret must be 16+ characters");
-  const prefix = base.pathname.replace(/\/+$/, "");
+  const prefix = stripTrailingSlashes(base.pathname);
 
   async function call(method, path, payload) {
     const body = payload === undefined ? "" : JSON.stringify(payload);

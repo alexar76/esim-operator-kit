@@ -19,6 +19,7 @@ import { readFileSync, openSync, writeSync, ftruncateSync, fsyncSync, closeSync 
 import { wrapFetchWithPaymentFromConfig } from "@x402/fetch";
 import { ExactEvmScheme } from "@x402/evm";
 import { privateKeyToAccount } from "viem/accounts";
+import { stripTrailingSlashes } from "../src/trim.js";
 
 const argv = process.argv.slice(2);
 const opt = (k, d) => { const i = argv.indexOf(`--${k}`); return i >= 0 ? argv[i + 1] : d; };
@@ -27,7 +28,7 @@ const VALUE_OPTIONS = new Set(["hub", "key-file", "min-gb", "days", "max-usd", "
 const positional = argv.filter((a, i) => !a.startsWith("--") && !(argv[i - 1]?.startsWith("--") && VALUE_OPTIONS.has(argv[i - 1].slice(2))));
 const sellerArg = positional.find((a) => /^https?:\/\//.test(a));
 const country = (positional.find((a) => /^[A-Za-z]{2}$/.test(a)) || "").toUpperCase();
-const hub = (opt("hub", "") || "").replace(/\/+$/, "");
+const hub = stripTrailingSlashes(opt("hub", "") || "");
 if (!country || (!sellerArg && !hub)) {
   console.error("usage: node examples/agent-buy.mjs <country> --hub https://modelmarket.dev --key-file <wallet.json> [--yes] [--refund]\n" +
                 "       node examples/agent-buy.mjs <seller URL> <country> --key-file <wallet.json> [--yes] [--refund]");
@@ -44,7 +45,7 @@ const post = async (url, body, headers = {}) => {
 // 1. Who sells: every eSIM seller the hub lists, quoted through the hub; or the one seller given.
 const quotes = [];
 if (sellerArg) {
-  const { json } = await post(`${sellerArg.replace(/\/+$/, "")}/quote`, want);
+  const { json } = await post(`${stripTrailingSlashes(sellerArg)}/quote`, want);
   if (json?.success) quotes.push({ via: "direct", ...json.result });
 } else {
   const found = await (await fetch(`${hub}/ai-market/v2/search?intent=esim&limit=50`)).json();

@@ -78,12 +78,14 @@ export function createApp({ store, origin, catalog, orders, methods, allow = () 
   };
   const demoOff = (_req, res, next) => (store.demo
     ? res.status(403).json({ error: "demo_mode", message: "demo mode: payments are off" }) : next());
+  const limited = (req, res, next) => (allow(`${req.ip}|${req.path.split("/")[2]}`) ? next()
+    : res.status(429).set("Retry-After", "60").json({ error: "rate_limited" }));
   const ctx = { store: kit ? { ...store, kitPages: true } : store, origin };
   const KIT_RESTS = kit && kitOrigin === origin ? Object.keys(KIT_PAGES).map((p) => (p ? `kit/${p}` : "kit")) : [];
 
   // Stripe signs the raw body: this route reads it before any JSON parser does.
   app.post("/api/stripe/webhook", (req, res, next) => (store.demo ? res.status(403).end() : next()),
-    express.raw({ type: "*/*", limit: "256kb" }), async (req, res) => {
+    limited, express.raw({ type: "*/*", limit: "256kb" }), async (req, res) => {
     const r = await orders.cardPaid(req.body.toString("utf8"), req.get("stripe-signature") || "");
     const code = r.error === "bad_signature" ? 400 : r.error === "payment_reconciliation_pending" ? 503 : 200;
     return res.status(code).json(r.error ? { error: r.error } : { received: true });
@@ -112,8 +114,6 @@ export function createApp({ store, origin, catalog, orders, methods, allow = () 
   });
 
   // ── API ────────────────────────────────────────────────────────────────────────────────
-  const limited = (req, res, next) => (allow(`${req.ip}|${req.path.split("/")[2]}`) ? next()
-    : res.status(429).set("Retry-After", "60").json({ error: "rate_limited" }));
   const token = (req) => String(req.get("x-order-token") || "");
 
   app.post("/api/orders", demoOff, limited, async (req, res) => {
@@ -184,7 +184,11 @@ export function createApp({ store, origin, catalog, orders, methods, allow = () 
       try {
         const hit = (await catalog.countries()).find((c) => c.code.toLowerCase() === q
           || countryName(lang, c.code).toLocaleLowerCase() === q || countryName("en", c.code).toLowerCase() === q);
-        if (hit) return res.redirect(302, pathFor(lang, `c/${hit.code.toLowerCase()}`));
+        // Redirect target is only a known ISO country code from the catalog, never raw `q`.
+        const code = hit && String(hit.code || "").toLowerCase();
+        if (code && /^[a-z]{2}$/.test(code)) {
+          return res.redirect(302, pathFor(lang, `c/${code}`));
+        }
       } catch { /* fall through to the home page */ }
     }
     return page(lang, "", res);

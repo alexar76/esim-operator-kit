@@ -7,6 +7,7 @@
 // successful settlement. An uncertain outcome is recorded by onSettleFailure for reconciliation.
 import { createBaseReconciler } from "./reconcile.js";
 import { readFileSync } from "node:fs";
+import { stripTrailingSlashes } from "./trim.js";
 
 export const BASE_MAINNET = "eip155:8453";
 
@@ -32,7 +33,7 @@ export async function buildPaywall({ cdpKeyFile, payTo, publicUrl, priceOf, onSe
           return `$${usd}`;
         },
       },
-      resource: `${String(publicUrl).replace(/\/+$/, "")}/order`,
+      resource: `${stripTrailingSlashes(String(publicUrl))}/order`,
       description: "One travel data eSIM, bought from this seller's wholesale account: send offer_id (and the quote_token) from esim.quote, pay the offer's price in USDC on Base (the quoted price while the quote is valid), get the activation code (LPA), QR link, ICCID and a status token. Charged only when the profile is delivered.",
       mimeType: "application/json",
       serviceName: "esim-rails",

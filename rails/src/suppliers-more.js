@@ -11,6 +11,7 @@
 // reference before the profile is fetched): a retry of the same payment does not buy twice while
 // the process lives. Each also refuses an order whose cost no longer matches its last catalogue.
 import { SupplierError } from "./supplier.js";
+import { stripTrailingSlashes } from "./trim.js";
 
 const MIB = 1024 * 1024;
 const iso2 = (c) => String(c || "").toUpperCase();
@@ -52,7 +53,7 @@ function failure(res, doc, what) {
 export function airaloSupplier({ clientId, clientSecret, base = "https://partners-api.airalo.com", fetchImpl = globalThis.fetch,
                                  now = () => Date.now(), timeoutMs = 30_000 }) {
   if (!clientId || !clientSecret) throw new Error("Airalo needs a client id and a client secret");
-  const root = base.replace(/\/+$/, "");
+  const root = stripTrailingSlashes(base);
   const g = guard();
   const byOrder = new Map();         // order id → sims from the order answer
   let token = null;
@@ -151,7 +152,7 @@ export function airaloSupplier({ clientId, clientSecret, base = "https://partner
 // DELETE /esims/{iccid}/bundles/{name}?refundToBalance=true&offerId=…  (refunds must be enabled by eSIM Go)
 export function esimGoSupplier({ apiKey, base = "https://api.esim-go.com/v2.5", fetchImpl = globalThis.fetch, timeoutMs = 30_000, perPage = 200 }) {
   if (!apiKey) throw new Error("eSIM Go needs an API key");
-  const root = base.replace(/\/+$/, "");
+  const root = stripTrailingSlashes(base);
   const g = guard();
   const byOrder = new Map();
   async function call(method, path, json) {

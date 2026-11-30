@@ -1,3 +1,4 @@
+import { stripTrailingSlashes } from "./trim.js";
 // node.toml for `aimarket node` (docs/operator-guide.md, step 7), written from the live catalogue.
 //
 // The public quote capability is described, with `country` as an enum of the ISO codes the catalogue
@@ -27,7 +28,7 @@ name = ${q(name)}
 description = ${q(demo
     ? `Demo seller of the eSIM operator kit: live travel eSIM offers for ${codes.length} countries; orders are refused with demo_mode. To sell, run the kit: https://esim.modelmarket.dev`
     : `Travel data eSIMs for ${codes.length} countries, quoted free and bought over x402 straight from this seller.`)}
-url = ${q(url.replace(/\/+$/, ""))}
+url = ${q(stripTrailingSlashes(url))}
 upstream = ${q(upstream)}
 
 [[capability]]

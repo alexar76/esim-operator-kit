@@ -7,12 +7,13 @@
 import { createPublicKey, verify } from "node:crypto";
 import { boundCanonical } from "./canonical.js";
 import { validate } from "./schema.js";
+import { stripTrailingSlashes } from "./trim.js";
 
 const pubkeyFromB64 = (b64) => createPublicKey({
   key: Buffer.concat([Buffer.from("302a300506032b6570032100", "hex"), Buffer.from(b64, "base64")]), format: "der", type: "spki" });
 
 export async function checkSeller(base, { country = "FR", fetchImpl = globalThis.fetch } = {}) {
-  const root = String(base).replace(/\/+$/, "");
+  const root = stripTrailingSlashes(String(base));
   const results = [];
   const ok = (name, detail = "") => results.push({ name, ok: true, detail });
   const fail = (name, detail) => results.push({ name, ok: false, detail });

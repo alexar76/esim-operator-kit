@@ -15,6 +15,17 @@ export function operatorBackend({ secret, plans, now = () => Date.now(), allocat
   const profiles = new Map();    // profile_id → profile
   const app = express();
   app.disable("x-powered-by");
+  // Fixed-window limiter for the example (CodeQL js/missing-rate-limiting).
+  const hits = new Map();
+  app.use((req, res, next) => {
+    const key = String(req.ip || req.socket?.remoteAddress || "local");
+    const t = now();
+    let b = hits.get(key);
+    if (!b || t >= b.resetAt) { b = { count: 0, resetAt: t + 60_000 }; hits.set(key, b); }
+    b.count += 1;
+    if (b.count > 120) return res.status(429).set("Retry-After", "60").json({ error: "rate_limited" });
+    return next();
+  });
   // Every request must carry the kit's signature over the exact bytes it sent.
   app.use(express.raw({ type: "*/*", limit: "64kb" }), (req, res, next) => {
     const ok = verifySupplierRequest({ secret, timestamp: req.get("x-kit-timestamp"), signature: req.get("x-kit-signature"),

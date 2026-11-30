@@ -9,6 +9,7 @@
 // own host, and never appear in an error, a log line or a return value.
 import { createHmac, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { stripTrailingSlashes } from "./trim.js";
 
 export const DEFAULT_BASE = "https://api.esimaccess.com";
 /** Prices come as integers: 10 000 units = 1.00 of currencyCode (USD). */
@@ -43,7 +44,7 @@ export function keysFromFiles({ accessCodeFile, secretKeyFile }) {
 export function createClient({ accessCode, secretKey, base = DEFAULT_BASE, fetchImpl = globalThis.fetch,
                                timeoutMs = 20_000, now = () => Date.now(), uuid = randomUUID } = {}) {
   if (!accessCode || !secretKey) throw new Error("eSIM Access needs an access code and a secret key");
-  const root = base.replace(/\/+$/, "");
+  const root = stripTrailingSlashes(base);
 
   async function call(path, payload = {}) {
     const body = JSON.stringify(payload);

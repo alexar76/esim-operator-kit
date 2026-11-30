@@ -40,12 +40,21 @@ import { solanaUsdc } from "./payments/solana.js";
 import { tronUsdt } from "./payments/tron.js";
 import QRCode from "qrcode";
 
+/** Strip trailing `/` without a regex (CodeQL js/polynomial-redos). */
+function stripTrailingSlashes(value) {
+  let s = String(value ?? "");
+  let end = s.length;
+  while (end > 0 && s.charCodeAt(end - 1) === 47) end -= 1;
+  return end === s.length ? s : s.slice(0, end);
+}
+
+
 const env = process.env;
 const DATA = env.DATA_DIR || "/data";
 const secretFile = (f) => (f && existsSync(f) ? readFileSync(f, "utf8").trim() : "");
 const statusFile = env.STATUS_SECRET_FILE || join(DATA, "status_secret");
 if (!existsSync(statusFile)) writeFileSync(statusFile, randomBytes(32).toString("base64url"), { mode: 0o600, flag: "wx" });
-const origin = (env.PUBLIC_URL || "http://127.0.0.1:9495").replace(/\/+$/, "");
+const origin = stripTrailingSlashes((env.PUBLIC_URL || "http://127.0.0.1:9495"));
 
 // Demo mode: live catalogue and prices, a banner on every page, and no payment of any kind.
 const demo = env.DEMO_MODE === "1";
@@ -90,7 +99,7 @@ const store = { name: env.STORE_NAME || "Travel eSIM", contact: env.STORE_CONTAC
 // The demo serves the kit's guides at /kit; a store that sells does not.
 const kit = demo ? loadKit() : null;
 const app = createApp({ store, origin, catalog, orders, methods, allow, demoOptions: DEMO_OPTIONS, kit,
-                       kitOrigin: (env.KIT_ORIGIN || origin).replace(/\/+$/, "") });
+                       kitOrigin: stripTrailingSlashes(env.KIT_ORIGIN || origin) });
 await catalog.load().catch((err) => console.error(`catalogue not loaded yet: ${err.code || err.message}`));
 // Pushed payments (TON) are looked for every 20 s; tonapi's free tier allows about one call a second.
 let watching = false;

@@ -10,6 +10,7 @@
 // never more than the order's price, at most REFUND_MAX_USD per refund and REFUND_DAILY_MAX_USD per day.
 import { readFileSync } from "node:fs";
 import { BASE_MAINNET } from "./paywall.js";
+import { stripTrailingSlashes } from "./trim.js";
 
 const budgetQueues = new Map();
 
@@ -91,7 +92,7 @@ export async function buildRefunder({ keyFile, cdpKeyFile, publicUrl = "", maxUs
       const terms = refundTerms({ to, usd });
       const payload = await client.createPaymentPayload({
         x402Version: 2,
-        resource: { url: `${String(publicUrl).replace(/\/+$/, "")}/refund#${reference}`, description: `Refund of eSIM ${reference}`,
+        resource: { url: `${stripTrailingSlashes(String(publicUrl))}/refund#${reference}`, description: `Refund of eSIM ${reference}`,
                     mimeType: "application/json" },
         accepts: [terms],
       });
