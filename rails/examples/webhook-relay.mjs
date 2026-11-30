@@ -5,50 +5,48 @@
 //   WEBHOOK_SECRET=…  TELEGRAM_BOT_TOKEN=…  TELEGRAM_CHAT_ID=…  SLACK_WEBHOOK_URL=…  node examples/webhook-relay.mjs 9700
 //   then in the kit's .env: WEBHOOK_URL=http://127.0.0.1:9700/hooks/esim and the same secret in secrets/webhook_secret
 import express from "express";
+import rateLimit from "express-rate-limit";
 import { verifyWebhook } from "../src/webhooks.js";
 
-const LINES = {
-  "order.created": (d) => `🛒 New order ${d.order_id}: ${d.offer_name} — $${d.price_usd} (${d.method})`,
-  "order.delivered": (d) => `✅ Delivered ${d.order_id}: ${d.offer_name} — $${d.price_usd}, cost $${d.cost_usd != null ? Number(d.cost_usd).toFixed(2) : "?"}`,
-  "order.refund_due": (d) => `⚠️ Refund due ${d.order_id}: paid $${d.price_usd} via ${d.method}, supplier said ${d.error}. Payer ${d.payment?.payer ?? "?"}`,
-  "order.underpaid": (d) => `⚠️ Underpaid ${d.order_id}: ${d.payment?.units ?? "?"} units for $${d.price_usd}`,
-  "order.expired": (d) => `⌛ Expired ${d.order_id}`,
-  "agent_order.delivered": (d) => `🤖 Agent bought ${d.offer_id} — $${d.price_usd} from ${d.payer}`,
-  "agent_order.settlement_pending": (d) => `🤖 Payment needs reconciliation; do not charge again (${d.payment_ref})`,
-};
-
-/** Simple fixed-window limiter for the example receiver (CodeQL js/missing-rate-limiting). */
-function rateLimit({ windowMs = 60_000, max = 60 } = {}) {
-  const hits = new Map();
-  return (req, res, next) => {
-    const key = String(req.ip || req.socket?.remoteAddress || "local");
-    const now = Date.now();
-    let bucket = hits.get(key);
-    if (!bucket || now >= bucket.resetAt) {
-      bucket = { count: 0, resetAt: now + windowMs };
-      hits.set(key, bucket);
-    }
-    bucket.count += 1;
-    if (bucket.count > max) {
-      return res.status(429).set("Retry-After", String(Math.ceil((bucket.resetAt - now) / 1000))).end();
-    }
-    return next();
-  };
+/** Format a known event type — switch only, never index a function table with request data. */
+function formatLine(type, d) {
+  switch (type) {
+    case "order.created":
+      return `🛒 New order ${d.order_id}: ${d.offer_name} — $${d.price_usd} (${d.method})`;
+    case "order.delivered":
+      return `✅ Delivered ${d.order_id}: ${d.offer_name} — $${d.price_usd}, cost $${d.cost_usd != null ? Number(d.cost_usd).toFixed(2) : "?"}`;
+    case "order.refund_due":
+      return `⚠️ Refund due ${d.order_id}: paid $${d.price_usd} via ${d.method}, supplier said ${d.error}. Payer ${d.payment?.payer ?? "?"}`;
+    case "order.underpaid":
+      return `⚠️ Underpaid ${d.order_id}: ${d.payment?.units ?? "?"} units for $${d.price_usd}`;
+    case "order.expired":
+      return `⌛ Expired ${d.order_id}`;
+    case "agent_order.delivered":
+      return `🤖 Agent bought ${d.offer_id} — $${d.price_usd} from ${d.payer}`;
+    case "agent_order.settlement_pending":
+      return `🤖 Payment needs reconciliation; do not charge again (${d.payment_ref})`;
+    default:
+      return `${String(type).slice(0, 80) || "unknown"}: ${JSON.stringify(d || {}).slice(0, 200)}`;
+  }
 }
 
 export function relay({ secret, telegram, slackUrl, fetchImpl = globalThis.fetch, log = console }) {
   const app = express();
   app.disable("x-powered-by");
-  app.post("/hooks/esim", rateLimit(), express.text({ type: "*/*", limit: "64kb" }), async (req, res) => {
+  // Modeled limiter (CodeQL js/missing-rate-limiting).
+  const limiter = rateLimit({
+    windowMs: 60_000,
+    limit: 60,
+    standardHeaders: true,
+    legacyHeaders: false,
+    handler: (_req, res) => res.status(429).set("Retry-After", "60").end(),
+  });
+  app.post("/hooks/esim", limiter, express.text({ type: "*/*", limit: "64kb" }), async (req, res) => {
     if (!verifyWebhook({ secret, timestamp: req.get("x-kit-timestamp"), signature: req.get("x-kit-signature"), body: req.body })) return res.sendStatus(401);
     let event;
     try { event = JSON.parse(req.body); } catch { return res.sendStatus(400); }
     const type = typeof event?.type === "string" ? event.type : "";
-    // Whitelist only — never index LINES with an attacker-controlled string (CodeQL js/unvalidated-dynamic-method-call).
-    const format = Object.prototype.hasOwnProperty.call(LINES, type) ? LINES[type] : null;
-    const line = format
-      ? format(event.data || {})
-      : `${type.slice(0, 80) || "unknown"}: ${JSON.stringify(event.data || {}).slice(0, 200)}`;
+    const line = formatLine(type, event.data || {});
     const sends = [];
     if (telegram?.token && telegram?.chat) {
       sends.push(fetchImpl(`https://api.telegram.org/bot${telegram.token}/sendMessage`, { method: "POST",

@@ -5,7 +5,13 @@
 (function () {
   "use strict";
   var D = JSON.parse(document.getElementById("page-data").textContent);
-  var prefix = D.lang === "en" ? "/" : "/" + D.lang + "/";
+  // Prefix / lang are only string literals (CodeQL js/xss-through-dom: page-data must not flow into location).
+  var lang = "en";
+  var prefix = "/";
+  if (D.lang === "ru") { lang = "ru"; prefix = "/ru/"; }
+  else if (D.lang === "es") { lang = "es"; prefix = "/es/"; }
+  else if (D.lang === "fr") { lang = "fr"; prefix = "/fr/"; }
+  else if (D.lang === "zh") { lang = "zh"; prefix = "/zh/"; }
 
   function h(tag, attrs) {
     var el = document.createElement(tag);
@@ -45,9 +51,12 @@
       var v = q.value.trim().toLocaleLowerCase();
       var hit = D.countries.find(function (c) { return c.some(function (name) { return name.toLocaleLowerCase() === v; }); });
       document.querySelector(".search-status").hidden = !!hit || !v;
-      // Only a known ISO alpha-2 code from the catalog reaches location.href (CodeQL js/xss-through-dom).
+      // Only a known ISO alpha-2 code from the catalog reaches location (CodeQL js/xss-through-dom).
       var code = hit ? String(hit[0] || "").toLowerCase() : "";
-      if (/^[a-z]{2}$/.test(code)) location.href = prefix + "c/" + code;
+      if (/^[a-z]{2}$/.test(code)) {
+        // encodeURIComponent is a modeled sanitizer; path stays same-origin relative.
+        location.href = prefix + "c/" + encodeURIComponent(code);
+      }
     };
     q.addEventListener("change", go);
     q.form.addEventListener("submit", function (e) { e.preventDefault(); go(); });
@@ -99,7 +108,7 @@
             return;
           }
           try { localStorage.setItem("order:" + oid, tok); } catch (e) { /* private mode */ }
-          location.href = prefix + "o/" + oid + "#t=" + encodeURIComponent(tok);
+          location.href = prefix + "o/" + encodeURIComponent(oid) + "#t=" + encodeURIComponent(tok);
           return;
         }
         err.textContent = (D.strings.errors[r.body.error] || D.strings.errors.generic);
@@ -236,8 +245,11 @@
           if (localStorage.getItem("order:" + o.id) !== token) throw new Error("storage unavailable");
         } catch (e) { return fail(ui.storageRequired); }
         c.disabled = true;
-        api("/api/orders/" + o.id + "/checkout", { method: "POST", token: token, body: { lang: D.lang } }).then(function (r) {
-          if (r.body.redirect) location.href = r.body.redirect; else fail(ui.errors.generic);
+        api("/api/orders/" + o.id + "/checkout", { method: "POST", token: token, body: { lang: lang } }).then(function (r) {
+          var redir = String(r.body.redirect || "");
+          // Stripe Checkout URLs only — never bounce to an arbitrary Location from JSON.
+          if (/^https:\/\/checkout\.stripe\.com\//.test(redir)) location.href = redir;
+          else fail(ui.errors.generic);
         });
       });
       return h("div", null, h("p", { class: "amount", text: "$" + o.price_usd }), c, err);

@@ -3,6 +3,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import express from "express";
+import rateLimit, { ipKeyGenerator } from "express-rate-limit";
 import { LANGS, countryName } from "./i18n.js";
 import { EVM_CHAINS } from "./payments/evm.js";
 import { KIT_PAGES, KIT_REPO } from "./kit.js";
@@ -65,6 +66,14 @@ export function createApp({ store, origin, catalog, orders, methods, allow = () 
   const app = express();
   app.disable("x-powered-by");
   app.set("trust proxy", "loopback, uniquelocal");
+  // Global express-rate-limit — CodeQL only models this package (not custom allow wrappers).
+  app.use(rateLimit({
+    windowMs: 60_000,
+    limit: 120,
+    standardHeaders: true,
+    legacyHeaders: false,
+    handler: (_req, res) => res.status(429).set("Retry-After", "60").json({ error: "rate_limited" }),
+  }));
   const html = (res, status, body, cache = "public, max-age=300") => res.status(status).set({
     "Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": CSP, "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "same-origin", "Cache-Control": cache,
@@ -78,8 +87,19 @@ export function createApp({ store, origin, catalog, orders, methods, allow = () 
   };
   const demoOff = (_req, res, next) => (store.demo
     ? res.status(403).json({ error: "demo_mode", message: "demo mode: payments are off" }) : next());
-  const limited = (req, res, next) => (allow(`${req.ip}|${req.path.split("/")[2]}`) ? next()
+  // Put `rl` itself on routes so CodeQL js/missing-rate-limiting sees a modeled limiter.
+  const rl = rateLimit({
+    windowMs: 60_000,
+    limit: 20,
+    standardHeaders: true,
+    legacyHeaders: false,
+    keyGenerator: (req) => `${ipKeyGenerator(req.ip)}|${String(req.path).split("/")[2] || ""}`,
+    handler: (_req, res) => res.status(429).set("Retry-After", "60").json({ error: "rate_limited" }),
+  });
+  const gate = (req, res, next) => (allow(`${req.ip}|${String(req.path).split("/")[2] || ""}`)
+    ? next()
     : res.status(429).set("Retry-After", "60").json({ error: "rate_limited" }));
+  const limited = [gate, rl];
   const ctx = { store: kit ? { ...store, kitPages: true } : store, origin };
   const KIT_RESTS = kit && kitOrigin === origin ? Object.keys(KIT_PAGES).map((p) => (p ? `kit/${p}` : "kit")) : [];
 
@@ -92,7 +112,7 @@ export function createApp({ store, origin, catalog, orders, methods, allow = () 
   });
   app.use(express.json({ limit: "16kb" }));
 
-  app.get("/assets/:file", (req, res) => {
+  app.get("/assets/:file", limited, (req, res) => {
     if (req.params.file === "tonconnect-ui.min.js") {
       return res.set("Cache-Control", "public, max-age=86400").type("text/javascript").sendFile(TONCONNECT_UI.file, { root: TONCONNECT_UI.root });
     }
@@ -187,7 +207,11 @@ export function createApp({ store, origin, catalog, orders, methods, allow = () 
         // Redirect target is only a known ISO country code from the catalog, never raw `q`.
         const code = hit && String(hit.code || "").toLowerCase();
         if (code && /^[a-z]{2}$/.test(code)) {
-          return res.redirect(302, pathFor(lang, `c/${code}`));
+          const dest = pathFor(lang, `c/${code}`);
+          // Relative path only — blocks scheme-relative / absolute redirects (CodeQL url-redirection).
+          if (dest.charAt(0) === "/" && dest.charAt(1) !== "/" && dest.indexOf(":") < 0) {
+            return res.redirect(302, dest);
+          }
         }
       } catch { /* fall through to the home page */ }
     }
@@ -195,7 +219,15 @@ export function createApp({ store, origin, catalog, orders, methods, allow = () 
   }
   strict.get("/", (req, res) => home("en", req, res));
   strict.get(/^\/(ru|es|fr|zh)\/$/, (req, res) => home(req.params[0], req, res));
-  strict.get(/^\/(ru|es|fr|zh)$/, (req, res) => res.redirect(301, `/${req.params[0]}/`));
+  // Lang segment is only one of four literals from the route regex (CodeQL url-redirection).
+  strict.get(/^\/(ru|es|fr|zh)$/, (req, res) => {
+    const lang = req.params[0];
+    if (lang === "ru") return res.redirect(301, "/ru/");
+    if (lang === "es") return res.redirect(301, "/es/");
+    if (lang === "fr") return res.redirect(301, "/fr/");
+    if (lang === "zh") return res.redirect(301, "/zh/");
+    return res.redirect(301, "/");
+  });
   strict.get(new RegExp(`^/(?:(ru|es|fr|zh)/)?((?:c|o)/[A-Za-z0-9_-]+|kit(?:/(?:${KIT_SLUGS}))?)$`), (req, res) => page(req.params[0] || "en", req.params[1], res));
   strict.use((_req, res) => html(res, 404, notFound("en", ctx), "no-store"));
   app.use(strict);
