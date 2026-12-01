@@ -205,11 +205,19 @@ export function createApp({ store, origin, catalog, orders, methods, allow = () 
         const hit = (await catalog.countries()).find((c) => c.code.toLowerCase() === q
           || countryName(lang, c.code).toLocaleLowerCase() === q || countryName("en", c.code).toLowerCase() === q);
         // Redirect target is only a known ISO country code from the catalog, never raw `q`.
+        // Location uses allowlisted lang prefixes (literals) + validated 2-letter code — never
+        // pathFor(lang, …) into redirect (CodeQL js/server-side-unvalidated-url-redirection; #25).
         const code = hit && String(hit.code || "").toLowerCase();
-        if (code && /^[a-z]{2}$/.test(code)) {
-          const dest = pathFor(lang, `c/${code}`);
-          // Relative path only — blocks scheme-relative / absolute redirects (CodeQL url-redirection).
-          if (dest.charAt(0) === "/" && dest.charAt(1) !== "/" && dest.indexOf(":") < 0) {
+        const cc = code && /^([a-z]{2})$/.exec(code);
+        const prefix = lang === "en" ? "/c/"
+          : lang === "ru" ? "/ru/c/"
+          : lang === "es" ? "/es/c/"
+          : lang === "fr" ? "/fr/c/"
+          : lang === "zh" ? "/zh/c/"
+          : null;
+        if (cc && prefix) {
+          const dest = prefix + cc[1];
+          if (dest.startsWith("/") && !dest.startsWith("//")) {
             return res.redirect(302, dest);
           }
         }
