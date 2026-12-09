@@ -52,11 +52,12 @@ async function serve({ refund = refunder() } = {}) {
   const dir = await mkdtemp(join(tmpdir(), "esim-refund-"));
   const sup = supplier();
   const events = [];
+  const store = fileStore(join(dir, "orders.json"), fs);
   const node = createNode({
-    pricing: { marginPct: 20, minMarginUsd: 0.3 }, supplier: sup, store: fileStore(join(dir, "orders.json"), fs), secret: SECRET,
+    pricing: { marginPct: 20, minMarginUsd: 0.3 }, supplier: sup, store, secret: SECRET,
     signer: ed25519Signer(), log: { warn() {}, error() {} }, publicUrl: "https://seller.example/esim", orderWaitMs: 5_000,
     paywall: { payTo: "0x" + "f4".repeat(20), middleware: (req, res, next) => (req.get("payment-signature") ? next() : res.status(402).end()) },
-    refunder: refund, events: { emit: (name, data) => events.push([name, data]) },
+    refunder: refund, events: { emit: (...event) => events.push(event) },
   });
   const server = await new Promise((r) => { const s = node.app.listen(0, "127.0.0.1", () => r(s)); });
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -67,7 +68,7 @@ async function serve({ refund = refunder() } = {}) {
   const pay = Buffer.from(JSON.stringify({ x402Version: 2, payload: { authorization: { from: PAYER, nonce: "0x" + "11".repeat(32) }, signature: "0x00" } })).toString("base64");
   const bought = await call("/order", { offer_id: "ES_5_30" }, { "payment-signature": pay });
   assert.equal(bought.status, 200);
-  return { sup, events, call, base, delivery: bought.body.result, close: () => new Promise((r) => server.close(r)) };
+  return { sup, events, store, call, base, delivery: bought.body.result, close: () => new Promise((r) => server.close(r)) };
 }
 
 test("an unused eSIM is cancelled and its price paid back, once, to the address that paid", async () => {
@@ -88,6 +89,9 @@ test("an unused eSIM is cancelled and its price paid back, once, to the address 
     // asked again, or twice at once: the same answer, no second payment, no second cancel
     const again = await Promise.all([1, 2].map(() => t.call("/refund", { esim_tran_no, status_token })));
     assert.deepEqual(again.map((a) => a.body.result.transaction), [first.body.result.transaction, first.body.result.transaction]);
+    const refundEventIds = t.events.filter(([type]) => type === "agent_order.refunded").map(event => event[2]);
+    assert.match(refundEventIds[0], /^[a-f0-9]{64}$/);
+    assert.equal(new Set(refundEventIds).size, 1);
     assert.equal(r.paid.length, 1);
     assert.equal(t.sup.cancels, 1);
   } finally { await t.close(); }
@@ -155,10 +159,30 @@ test("a refund payment that fails is not tried again by itself: it may have land
     const { esim_tran_no, status_token } = t.delivery;
     const a = await t.call("/refund", { esim_tran_no, status_token });
     const b = await t.call("/refund", { esim_tran_no, status_token });
-    assert.equal(a.body.result.status, "due");
-    assert.equal(b.body.result.status, "due");
+    assert.equal(a.body.result.status, "paying");
+    assert.equal(b.body.result.status, "paying");
+    assert.deepEqual(t.events.map(event => event[0]), ["agent_order.delivered", "agent_order.refund_pending", "agent_order.refund_pending"]);
+    assert.equal(t.events[1][2], t.events[2][2]);
     assert.equal(failing.tries, 1);
     assert.equal(a.body.result.error, undefined, "the reason stays in the operator's records");
+  } finally { await t.close(); }
+});
+
+test("reopening an operator debt or a legacy attempted refund never authorizes another payment", async () => {
+  const wallet = refunder();
+  const t = await serve({ refund: wallet });
+  try {
+    const { esim_tran_no, status_token } = t.delivery;
+    const { transactionId } = await t.store.get(`profile:${esim_tran_no}`);
+    const order = await t.store.get(transactionId);
+    const due = { status: "due", amount_usd: order.priceUsd, to: PAYER, at: "2026-11-01T00:00:00Z" };
+    for (const [saved, expected] of [[due, "due"], [{ ...due, attempted: true }, "paying"]]) {
+      await t.store.put(transactionId, { ...order, released: true, refund: saved });
+      assert.equal((await t.call("/refund", { esim_tran_no, status_token })).body.result.status, expected);
+      assert.equal((await t.store.get(transactionId)).refund.status, expected);
+    }
+    assert.equal(wallet.paid.length, 0);
+    assert.equal(t.sup.cancels, 0);
   } finally { await t.close(); }
 });
 
@@ -173,11 +197,21 @@ test("the refund is an x402 'exact' transfer to the payer for the order's price,
   const { generatePrivateKey, privateKeyToAccount } = await import("viem/accounts");
   const account = privateKeyToAccount(generatePrivateKey());
   const seen = [];
-  const facilitator = { verify: async (p, t) => { seen.push({ p, t }); return { isValid: true }; }, settle: async () => ({ success: true, transaction: "0xfeed" }) };
-  const ref = await buildRefunder({ budgetStore: fileStore(join(await mkdtemp(join(tmpdir(), "refund-budget-")), "ledger.json"), fs), signer: account, facilitator, maxUsd: 1, dailyMaxUsd: 1.5, log: {} });
+  const transaction = "0x" + "fe".repeat(32);
+  const budgetStore = fileStore(join(await mkdtemp(join(tmpdir(), "refund-budget-")), "ledger.json"), fs);
+  const facilitator = {
+    async verify(p, t) {
+      const { refunds } = await budgetStore.get(`refund-budget:${account.address.toLowerCase()}`);
+      assert.ok(Object.values(refunds).some(r => r.nonce === p.payload.authorization.nonce));
+      seen.push({ p, t });
+      return { isValid: true };
+    },
+    settle: async () => ({ success: true, transaction }),
+  };
+  const ref = await buildRefunder({ budgetStore, signer: account, facilitator, maxUsd: 1, dailyMaxUsd: 1.5, log: {} });
   const paidBack = await ref.pay({ to: PAYER, usd: "0.90", reference: "T1" });
   const auth = seen[0].p.payload.authorization;
-  assert.deepEqual(paidBack, { transaction: "0xfeed", nonce: auth.nonce, from: account.address }, "what a refund receipt names");
+  assert.deepEqual(paidBack, { transaction, nonce: auth.nonce, from: account.address }, "what a refund receipt names");
   assert.equal(auth.from, account.address);
   assert.equal(auth.to.toLowerCase(), PAYER);
   assert.equal(auth.value, "900000");
@@ -185,5 +219,8 @@ test("the refund is an x402 'exact' transfer to the payer for the order's price,
   await assert.rejects(ref.pay({ to: PAYER, usd: "0.90", reference: "T3" }), /REFUND_DAILY_MAX_USD/);
   await assert.rejects(ref.pay({ to: account.address, usd: "0.10", reference: "T4" }), /cannot refund itself/);
   const refused = await buildRefunder({ budgetStore: fileStore(join(await mkdtemp(join(tmpdir(), "refund-budget-")), "ledger.json"), fs), signer: account, facilitator: { verify: async () => ({ isValid: false, invalidReason: "insufficient_funds" }) }, log: {} });
-  await assert.rejects(refused.pay({ to: PAYER, usd: "0.10", reference: "T5" }), /insufficient_funds/);
+  await assert.rejects(refused.pay({ to: PAYER, usd: "0.10", reference: "T5" }), { code: "refund_not_submitted", message: /insufficient_funds/ });
+  facilitator.settle = async () => ({ success: true });
+  await assert.rejects(ref.pay({ to: PAYER, usd: "0.10", reference: "T6" }), /transaction hash/);
+  await assert.rejects(ref.pay({ to: PAYER, usd: "0.10", reference: "T6" }), /already reserved/);
 });

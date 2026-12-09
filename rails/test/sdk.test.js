@@ -110,6 +110,11 @@ test("webhooks: signed, verifiable, retried on a 5xx, not retried on a 4xx", asy
   assert.ok(verifyWebhook({ secret: "webhook-secret-0123456789", timestamp: h["X-Kit-Timestamp"], signature: h["X-Kit-Signature"], body: got[1].body }));
   assert.ok(!verifyWebhook({ secret: "webhook-secret-0123456789", timestamp: h["X-Kit-Timestamp"], signature: h["X-Kit-Signature"], body: got[1].body + " " }));
   assert.deepEqual(validate("webhook-event", JSON.parse(got[1].body)), []);
+  wh.emit("agent_order.refund_pending", { esim_tran_no: "example" }, "same-refund-event");
+  await wh.flush();
+  const refund = JSON.parse(got.at(-1).body);
+  assert.equal(refund.id, "same-refund-event");
+  assert.deepEqual(validate("webhook-event", refund), []);
   const refused = [];
   const wh2 = createWebhooks({ url: "https://crm.example/hooks", secret: "webhook-secret-0123456789", delaysMs: [1, 1], log: { warn() {} },
                                fetchImpl: async (_u, init) => { refused.push(init); return new Response("no", { status: 400 }); } });

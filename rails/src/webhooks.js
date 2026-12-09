@@ -59,8 +59,8 @@ export function createWebhooks({ url = "", secret = "", fetchImpl = globalThis.f
 
   return {
     enabled: true,
-    emit(type, data) {
-      const event = { id: randomUUID(), type, created_at: new Date(now()).toISOString(), data };
+    emit(type, data, id = randomUUID()) {
+      const event = { id, type, created_at: new Date(now()).toISOString(), data };
       const p = send(event).catch(() => false).finally(() => pending.delete(p));
       pending.add(p);
     },

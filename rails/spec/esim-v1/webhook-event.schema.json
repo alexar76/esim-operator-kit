@@ -26,7 +26,10 @@
         "order.underpaid",
         "order.expired",
         "agent_order.delivered",
-        "agent_order.cancelled"
+        "agent_order.cancelled",
+        "agent_order.refund_due",
+        "agent_order.refund_pending",
+        "agent_order.refunded"
       ]
     },
     "created_at": {

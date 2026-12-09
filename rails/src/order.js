@@ -159,7 +159,8 @@ const refunding = new Map();   // transactionId → the refund in flight: a seco
  * A refund the payer asks for: the holder of the status token, while the eSIM is unused (not installed,
  * no data spent). The profile is cancelled at the supplier, which refunds the operator's balance; then
  * the price goes back to the address that paid, through `refunder` (refund.js), once per order. Without
- * a refunder, or when its payment fails, the refund is recorded as due and the operator pays it.
+ * a refunder, or after a definite refusal before submission, the operator pays the recorded debt.
+ * An uncertain transfer stays paying until reconciled.
  * → {status: "refunded" | "due" | "paying", amount_usd, to, transaction?, at}
  * Throws: not_found (a token or a profile this node did not sell), in_use (installed or used).
  */
@@ -181,9 +182,16 @@ async function refundOnce({ supplier, store, transactionId, esimTranNo, refunder
   let record = await store.get(transactionId);
   if (!record) throw fail("not_found", "no order of this node bought that profile");
   if (record.settlement && record.settlement.status !== "settled") throw fail("settlement_pending", "reconcile the payment before refunding");
-  // Once per order. A payment that failed is not tried again by itself: its transfer may still have
-  // landed, so the operator checks the chain first.
-  if (record.refund && (record.refund.status !== "due" || record.refund.attempted)) return record.refund;
+  if (record.refund) {
+    // Older releases recorded unknown transfers as due and marked them attempted.
+    if (record.refund.status === "due" && record.refund.attempted) {
+      const refund = { ...record.refund, status: "paying" };
+      await store.put(transactionId, { ...record, refund });
+      return refund;
+    }
+    // A due refund has already been handed to the operator, who may have paid it.
+    return record.refund;
+  }
   const sup = asSupplier(supplier);
   if (!record.released) {
     const [p] = await sup.profiles({ profileId: esimTranNo });
@@ -209,7 +217,8 @@ async function refundOnce({ supplier, store, transactionId, esimTranNo, refunder
       const paid = await refunder.pay({ to: base.to, usd: base.amount_usd, reference: esimTranNo });
       result = { status: "refunded", ...base, transaction: paid.transaction, refund_from: paid.from ?? null, refund_nonce: paid.nonce ?? null };
     } catch (err) {
-      result = { status: "due", ...base, attempted: true, error: String(err.message || err).slice(0, 200) };
+      result = { status: err?.code === "refund_not_submitted" ? "due" : "paying",
+                 ...base, error: String(err?.message || err).slice(0, 200) };
     }
   }
   await store.put(transactionId, { ...record, refund: result });

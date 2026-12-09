@@ -270,9 +270,10 @@ export function createNode({
     const input = inputOf(req);
     try {
       const r = await refund({ supplier, store, secret, esimTranNo: input.esim_tran_no, token: input.status_token, refunder });
-      if (r.status === "refunded" || r.status === "due") {
-        events.emit(r.status === "refunded" ? "agent_order.refunded" : "agent_order.refund_due",
-                    { esim_tran_no: input.esim_tran_no, amount_usd: r.amount_usd, to: r.to, transaction: r.transaction ?? null });
+      const eventType = { refunded: "agent_order.refunded", due: "agent_order.refund_due", paying: "agent_order.refund_pending" }[r.status];
+      if (eventType) {
+        const eventId = createHash("sha256").update(JSON.stringify([eventType, input.esim_tran_no, r.to, r.delivery_nonce, r.at])).digest("hex");
+        events.emit(eventType, { esim_tran_no: input.esim_tran_no, amount_usd: r.amount_usd, to: r.to, transaction: r.transaction ?? null }, eventId);
       }
       const { attempted: _a, error: _e, refund_from: from, refund_nonce: rnonce, delivery_nonce: dnonce, ...answer } = r;
       // A refund the seller paid, in its own signed words: a buyer may bring it to a hub with the

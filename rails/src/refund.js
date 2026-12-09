@@ -13,6 +13,7 @@ import { BASE_MAINNET } from "./paywall.js";
 import { stripTrailingSlashes } from "./trim.js";
 
 const budgetQueues = new Map();
+const notSubmitted = message => Object.assign(new Error(message), { code: "refund_not_submitted" });
 
 export const USDC_BASE = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
 
@@ -70,10 +71,9 @@ export async function buildRefunder({ keyFile, cdpKeyFile, publicUrl = "", maxUs
   return {
     address: account.address,
     pay({ to, usd, reference }) { return serial(async () => {
-      if (!/^0x[0-9a-fA-F]{40}$/.test(String(to))) throw new Error("a refund goes to an address");
-      if (to.toLowerCase() === account.address.toLowerCase()) throw new Error("the refund wallet cannot refund itself");
+      if (!/^0x[0-9a-fA-F]{40}$/.test(String(to))) throw notSubmitted("a refund goes to an address");
+      if (to.toLowerCase() === account.address.toLowerCase()) throw notSubmitted("the refund wallet cannot refund itself");
       const amount = BigInt(usdcUnits(usd));
-      if (!(amount > 0n) || amount > perRefund) throw new Error(`refund of ${usd} USD is above REFUND_MAX_USD (${maxUsd})`);
       const day = new Date(now()).toISOString().slice(0, 10);
       if (!reference) throw new Error("a refund needs a stable reference");
       const ledger = await budgetStore.get(ledgerKey) || { days: {}, refunds: {} };
@@ -83,8 +83,9 @@ export async function buildRefunder({ keyFile, cdpKeyFile, publicUrl = "", maxUs
         if (previous.result) return previous.result;
         throw new Error("refund already reserved; reconcile its settlement before retrying");
       }
+      if (!(amount > 0n) || amount > perRefund) throw notSubmitted(`refund of ${usd} USD is above REFUND_MAX_USD (${maxUsd})`);
       const spent = BigInt(ledger.days[day] || "0");
-      if (spent + amount > perDay) throw new Error(`refunds today would pass REFUND_DAILY_MAX_USD (${dailyMaxUsd})`);
+      if (spent + amount > perDay) throw notSubmitted(`refunds today would pass REFUND_DAILY_MAX_USD (${dailyMaxUsd})`);
       // Reserve before the first external call. Unknown outcomes remain reserved across restarts.
       ledger.days[day] = (spent + amount).toString();
       ledger.refunds[reference] = { to: to.toLowerCase(), units: amount.toString(), day, status: "reserved" };
@@ -96,16 +97,22 @@ export async function buildRefunder({ keyFile, cdpKeyFile, publicUrl = "", maxUs
                     mimeType: "application/json" },
         accepts: [terms],
       });
-      const verified = await facilitator.verify(payload, terms);
-      if (!verified?.isValid) throw new Error(`the facilitator refused the refund: ${verified?.invalidReason || "invalid"}`);
-      ledger.refunds[reference].nonce = payload.payload?.authorization?.nonce ?? null;
+      const nonce = payload.payload?.authorization?.nonce;
+      if (!/^0x[0-9a-f]{64}$/i.test(nonce || "")) throw notSubmitted("refund authorization is missing its nonce");
+      // Verification sends the signed authorization to the facilitator too.
+      // Save its identifier before the first request can lose its response.
+      ledger.refunds[reference].nonce = nonce;
       await budgetStore.put(ledgerKey, ledger);
+      const verified = await facilitator.verify(payload, terms);
+      if (verified?.isValid === false) throw notSubmitted(`the facilitator refused the refund: ${verified.invalidReason || "invalid"}`);
+      if (verified?.isValid !== true) throw new Error("refund verification response is incomplete");
       const settled = await facilitator.settle(payload, terms);
       if (!settled?.success) throw new Error(`the refund did not settle: ${settled?.errorReason || "unknown"}`);
+      if (!/^0x[0-9a-f]{64}$/i.test(settled.transaction || "")) throw new Error("refund settlement is missing its Base transaction hash");
       log.info?.(`refund of ${usd} USDC for ${reference} to ${to}: ${settled.transaction}`);
       // The authorization's nonce and wallet: what a signed refund receipt names, so a hub can
       // find this very transfer on chain (aimarket-hub deliveries.py).
-      const result = { transaction: settled.transaction, nonce: payload.payload?.authorization?.nonce ?? null, from: account.address };
+      const result = { transaction: settled.transaction, nonce, from: account.address };
       ledger.refunds[reference].result = result;
       ledger.refunds[reference].status = "refunded";
       await budgetStore.put(ledgerKey, ledger);

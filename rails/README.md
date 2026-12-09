@@ -95,4 +95,6 @@ Since 0.3.0, the supplied node and storefront automatically reconcile uncertain 
 
 Run one writer per JSON data directory. Pending refund reservations survive restarts. Webhook retries remain in memory; use stored orders to reconcile external accounting after a crash.
 
+On the agent seller node, `agent_order.refund_due` hands the debt to the operator. A later request returns that decision even if a refund wallet has since been connected. `agent_order.refund_pending` means the transfer may already have landed. Reconcile the refund wallet and its recorded authorization nonce before paying. Repeated requests for the same refund state carry the same webhook event ID.
+
 For production, configure an archive RPC in `BASE_RPC`: the default public `https://base.drpc.org` has rate and history limits, so recovery after a long outage can stay pending until an archive endpoint is supplied.
