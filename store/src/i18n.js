@@ -4,6 +4,8 @@ export const LANGS = ["en", "ru", "es", "fr", "zh"];
 export const HTML_LANG = { en: "en", ru: "ru", es: "es", fr: "fr", zh: "zh-Hans" };
 
 const en = {
+  japanLink: "Compare Japan eSIMs from Tutu and Atli · 1 GB total for 7 days",
+  japanNote: "Buy directly from the provider. ModelMarket may earn a commission through Atli.",
   name: "English",
   demoBanner: "Demo mode: a reference storefront for eSIM operators. Prices are live, payments are off.",
   sampleBanner: "Trying the kit: made-up sample plans and prices, payments off. Nothing here is for sale.",
@@ -121,6 +123,8 @@ const en = {
 };
 
 const ru = {
+  japanLink: "Сравнить eSIM для Японии от Tutu и Atli · 1 ГБ на 7 дней",
+  japanNote: "Покупка у оператора. При покупке через Atli сервис ModelMarket может получить комиссию.",
   name: "Русский",
   demoBanner: "Демо-режим: референсная витрина для eSIM-операторов. Цены живые, оплата отключена.",
   sampleBanner: "Проба набора: тарифы и цены выдуманы для примера, оплата отключена. Здесь ничего не продаётся.",
@@ -238,6 +242,8 @@ const ru = {
 };
 
 const es = {
+  japanLink: "Compara las eSIM de Tutu y Atli para Japón · 1 GB en total para 7 días",
+  japanNote: "Compra directamente al proveedor. ModelMarket puede recibir una comisión por las compras en Atli.",
   name: "Español",
   demoBanner: "Modo demo: una tienda de referencia para operadores de eSIM. Precios reales, pagos desactivados.",
   sampleBanner: "Probando el kit: planes y precios inventados de ejemplo, pagos desactivados. Aquí no se vende nada.",
@@ -355,6 +361,8 @@ const es = {
 };
 
 const fr = {
+  japanLink: "Comparer les eSIM de Tutu et d’Atli pour le Japon · 1 Go au total pour 7 jours",
+  japanNote: "Achetez auprès du fournisseur. ModelMarket peut toucher une commission sur les achats chez Atli.",
   name: "Français",
   demoBanner: "Mode démo : une boutique de référence pour les opérateurs eSIM. Prix réels, paiements désactivés.",
   sampleBanner: "Essai du kit : forfaits et prix inventés pour l’exemple, paiements désactivés. Rien n’est à vendre ici.",
@@ -472,6 +480,8 @@ const fr = {
 };
 
 const zh = {
+  japanLink: "比较 Tutu 和 Atli 的日本 eSIM 价格 · 7 天共 1 GB",
+  japanNote: "请直接向供应商购买。通过 Atli 购买时，ModelMarket 可能会获得佣金。",
   name: "中文",
   demoBanner: "演示模式：面向 eSIM 运营商的参考店铺。价格为实时价格，支付已关闭。",
   sampleBanner: "试用套件：套餐和价格均为虚构示例，支付已关闭。这里不出售任何东西。",

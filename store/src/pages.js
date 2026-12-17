@@ -81,6 +81,12 @@ const card = (lang, c) => {
     + (c.from_usd ? `<span class="dfrom">${esc(t.from)} $${esc(c.from_usd)}</span>` : "") + `</a>`;
 };
 
+// Only our live demo links to ModelMarket. Never inject promotions into an operator's own store.
+function japanComparison(store, origin, t, source) {
+  if (!store.demo || store.sample || origin !== "https://esim-shop.modelmarket.dev") return "";
+  return `<aside class="japan-comparison"><a href="https://modelmarket.dev/services/esim/japan?from=${source}">${esc(t.japanLink)} ↗</a><small>${esc(t.japanNote)}</small></aside>`;
+}
+
 export function homePage(lang, { store, origin, countries }) {
   const t = STRINGS[lang];
   const known = new Map(countries.map((c) => [c.code, c]));
@@ -101,6 +107,7 @@ export function homePage(lang, { store, origin, countries }) {
 <span id="qh" class="sr">${esc(t.searchHint)}</span>
 </form>
 <p class="search-status note" role="status" hidden>${esc(t.design.noCountry)}</p>
+${japanComparison(store, origin, t, "shop-home")}
 <div class="hero-notes"><span>↗ ${esc(t.all)}: ${countries.length}</span><span>◎ ${esc(t.design.digital)}</span></div>
 </div>
 <div class="travel-art" aria-hidden="true">
@@ -161,6 +168,7 @@ export function countryPage(lang, cc, { store, origin, offers, options }) {
 <p class="crumbs"><a href="${esc(pathFor(lang))}">${esc(store.name)}</a></p>
 <h1><span aria-hidden="true">${flag(cc)}</span> ${esc(fill(t.plansFor, { country: name }))}</h1>
 <p class="lead">${esc(fill(t.plansLead, { country: name }))}</p>
+${cc === "JP" ? japanComparison(store, origin, t, "shop-jp") : ""}
 </section>
 <section>
 <form class="filters" aria-label="${esc(t.filterGb)}">
