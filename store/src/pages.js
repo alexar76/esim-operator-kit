@@ -82,9 +82,21 @@ const card = (lang, c) => {
 };
 
 // Only our live demo links to ModelMarket. Never inject promotions into an operator's own store.
-function japanComparison(store, origin, t, source) {
+const comparisonSlugs = new Map(Object.entries({
+  AE: "uae", DE: "germany", ES: "spain", FR: "france", GB: "uk", ID: "indonesia",
+  IT: "italy", JP: "japan", KR: "south-korea", PT: "portugal", TH: "thailand",
+  NL: "netherlands", TR: "turkey", US: "usa",
+}));
+
+function comparison(store, origin, t, cc, name, lang = "en") {
   if (!store.demo || store.sample || origin !== "https://esim-shop.modelmarket.dev") return "";
-  return `<aside class="japan-comparison"><a href="https://modelmarket.dev/services/esim/japan?from=${source}">${esc(t.japanLink)} ↗</a><small>${esc(t.japanNote)}</small></aside>`;
+  const slug = comparisonSlugs.get(cc || "JP");
+  if (!slug) return "";
+  const source = !cc ? "shop-home" : cc === "JP" ? "shop-jp" : "shop-country";
+  const label = slug === "japan" ? t.japanLink : fill(t.destinationLink, {country: name});
+  const base = "https://modelmarket.dev/services" + (lang === "en" || slug === "japan" ? "" : "/"+lang) + "/esim";
+  const directory = cc ? "" : ` · <a href="${base}?from=shop-home">${esc(t.allDestinations)} ↗</a>`;
+  return `<aside class="japan-comparison"><a href="${base}/${slug}?from=${source}">${esc(label)} ↗</a>${directory}<small>${esc(t.japanNote)}</small></aside>`;
 }
 
 export function homePage(lang, { store, origin, countries }) {
@@ -107,7 +119,7 @@ export function homePage(lang, { store, origin, countries }) {
 <span id="qh" class="sr">${esc(t.searchHint)}</span>
 </form>
 <p class="search-status note" role="status" hidden>${esc(t.design.noCountry)}</p>
-${japanComparison(store, origin, t, "shop-home")}
+${comparison(store, origin, t)}
 <div class="hero-notes"><span>↗ ${esc(t.all)}: ${countries.length}</span><span>◎ ${esc(t.design.digital)}</span></div>
 </div>
 <div class="travel-art" aria-hidden="true">
@@ -168,7 +180,7 @@ export function countryPage(lang, cc, { store, origin, offers, options }) {
 <p class="crumbs"><a href="${esc(pathFor(lang))}">${esc(store.name)}</a></p>
 <h1><span aria-hidden="true">${flag(cc)}</span> ${esc(fill(t.plansFor, { country: name }))}</h1>
 <p class="lead">${esc(fill(t.plansLead, { country: name }))}</p>
-${cc === "JP" ? japanComparison(store, origin, t, "shop-jp") : ""}
+${comparison(store, origin, t, cc, name, lang)}
 </section>
 <section>
 <form class="filters" aria-label="${esc(t.filterGb)}">
@@ -232,9 +244,16 @@ export function kitPage(lang, page, { store, origin, doc, repo }) {
   const toc = doc.toc.length > 2
     ? `<details class="toc" open><summary>${esc(t.toc)}</summary><ul>${doc.toc.map((h) => `<li><a href="#${esc(h.id)}">${esc(h.text)}</a></li>`).join("")}</ul></details>`
     : "";
+  const prefix = "https://modelmarket.dev/services" + (lang === "en" ? "" : "/" + lang);
+  const cta = {
+    cases: ["TR", "turkey"], integrations: ["NL", "netherlands"],
+  }[page];
+  const comparisonLink = cta && store.demo && !store.sample && ["https://esim.modelmarket.dev", "https://esim-shop.modelmarket.dev"].includes(origin)
+    ? `<aside class="japan-comparison"><a href="${prefix}/esim/${cta[1]}?from=kit-${page}">${esc(fill(STRINGS[lang].destinationLink, {country: countryName(lang, cta[0])}))} ↗</a><small>${esc(STRINGS[lang].japanNote)}</small></aside>` : "";
   const body = `<nav class="kit-tabs" aria-label="${esc(t.title)}">${tabs}</nav>
 <article class="doc">
 <h1>${esc(doc.title)}</h1>
+${comparisonLink}
 ${toc}
 ${doc.html}
 </article>
