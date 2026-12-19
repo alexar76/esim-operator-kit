@@ -176,22 +176,32 @@ export function createApp({ store, origin, catalog, orders, methods, allow = () 
 
   // ── Pages: /, /c/fr, /o/<id>, and the same under /ru/, /es/, /fr/, /zh/ ─────────────────
   const strict = express.Router({ strict: true });
-  async function page(lang, rest, res) {
+  // Everything a page echoes from the path is rebuilt from our own values first: the language
+  // from LANGS, a country code and an order id with every other character stripped. The route
+  // regex already allows nothing else; this keeps the request text itself out of the HTML
+  // (CodeQL js/reflected-xss, esim-operator-kit #26).
+  async function page(rawLang, rest, res) {
+    const lang = LANGS.find((l) => l === rawLang) || "en";
     const k = rest.match(new RegExp(`^kit(?:/(${KIT_SLUGS}))?$`));
     if (k) {
-      const doc = kit?.get(`${lang}|${k[1] || ""}`);
-      return doc ? html(res, 200, kitPage(lang, k[1] || "", { ...ctx, origin: kitOrigin, doc, repo: KIT_REPO })) : html(res, 404, notFound(lang, ctx), "no-store");
+      const slug = k[1] ? String(k[1]).replace(/[^a-z0-9-]/g, "") : "";
+      const doc = kit?.get(`${lang}|${slug}`);
+      return doc ? html(res, 200, kitPage(lang, slug, { ...ctx, origin: kitOrigin, doc, repo: KIT_REPO })) : html(res, 404, notFound(lang, ctx), "no-store");
     }
     try {
       if (rest === "") return html(res, 200, homePage(lang, { ...ctx, countries: await catalog.countries() }));
       const c = rest.match(/^c\/([a-z]{2})$/);
       if (c) {
-        const offers = await catalog.country(c[1].toUpperCase(), { min_gb: 0 });
+        const cc = c[1].toUpperCase().replace(/[^A-Z]/g, "");
+        const offers = await catalog.country(cc, { min_gb: 0 });
         if (!offers) return html(res, 404, notFound(lang, ctx), "no-store");
-        return html(res, 200, countryPage(lang, c[1].toUpperCase(), { ...ctx, offers, options: uiOptions() }));
+        return html(res, 200, countryPage(lang, cc, { ...ctx, offers, options: uiOptions() }));
       }
       const o = rest.match(/^o\/([A-Za-z0-9_-]{16})$/);
-      if (o) return html(res, 200, orderPage(lang, o[1], { ...ctx, tonManifest: `${origin}/tonconnect-manifest.json` }), "no-store");
+      if (o) {
+        const id = o[1].replace(/[^A-Za-z0-9_-]/g, "");
+        return html(res, 200, orderPage(lang, id, { ...ctx, tonManifest: `${origin}/tonconnect-manifest.json` }), "no-store");
+      }
     } catch {
       return html(res, 503, notFound(lang, ctx), "no-store");
     }
