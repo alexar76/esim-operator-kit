@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The hosted demo links 24 more country pages to their price comparison on modelmarket.dev (India, Saudi Arabia, Pakistan, Rwanda, Bhutan, Timor-Leste, Dominica, Tajikistan, South Africa, Guinea-Bissau, Morocco, French Guiana, Hungary, Malawi, Martinique, Canada, Azerbaijan, Kazakhstan, Mozambique, Hong Kong, Vietnam, Argentina, Peru, China). An operator's own store is unchanged: the links appear only on esim-shop.modelmarket.dev.
+
 ## 0.5.1 — 2026-11-18
 
 `@aimarket/esim-rails` 0.5.1: the example buyer in the package (`examples/agent-buy.mjs`). The node is unchanged from

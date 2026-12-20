@@ -86,6 +86,11 @@ const comparisonSlugs = new Map(Object.entries({
   AE: "uae", DE: "germany", ES: "spain", FR: "france", GB: "uk", ID: "indonesia",
   IT: "italy", JP: "japan", KR: "south-korea", PT: "portugal", TH: "thailand",
   NL: "netherlands", TR: "turkey", US: "usa",
+  // 2026-12-20: countries people search for on this demo's pages; the comparison pages exist since that day.
+  IN: "india", SA: "saudi-arabia", PK: "pakistan", RW: "rwanda", BT: "bhutan", TL: "timor-leste", DM: "dominica",
+  TJ: "tajikistan", ZA: "south-africa", GW: "guinea-bissau", MA: "morocco", GF: "french-guiana", HU: "hungary",
+  MW: "malawi", MQ: "martinique", CA: "canada", AZ: "azerbaijan", KZ: "kazakhstan", MZ: "mozambique",
+  HK: "hong-kong", VN: "vietnam", AR: "argentina", PE: "peru", CN: "china",
 }));
 
 function comparison(store, origin, t, cc, name, lang = "en") {

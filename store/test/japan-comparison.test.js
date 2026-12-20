@@ -24,7 +24,12 @@ for (const lang of LANGS) {
 }
 
 const destinations = { NL:'netherlands', FR:'france', DE:'germany', ES:'spain', PT:'portugal', IT:'italy', US:'usa',
-  GB:'uk', AE:'uae', ID:'indonesia', TR:'turkey', KR:'south-korea', TH:'thailand' };
+  GB:'uk', AE:'uae', ID:'indonesia', TR:'turkey', KR:'south-korea', TH:'thailand',
+  // the 24 comparison pages added on 2026-12-20
+  IN:'india', SA:'saudi-arabia', PK:'pakistan', RW:'rwanda', BT:'bhutan', TL:'timor-leste', DM:'dominica',
+  TJ:'tajikistan', ZA:'south-africa', GW:'guinea-bissau', MA:'morocco', GF:'french-guiana', HU:'hungary',
+  MW:'malawi', MQ:'martinique', CA:'canada', AZ:'azerbaijan', KZ:'kazakhstan', MZ:'mozambique', HK:'hong-kong',
+  VN:'vietnam', AR:'argentina', PE:'peru', CN:'china' };
 for (const lang of LANGS) {
   test('Each demo destination opens its own price comparison in '+lang, () => {
     assert.ok(homePage(lang,demo).includes('/services/esim?from=shop-home'));
