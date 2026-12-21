@@ -39,6 +39,7 @@ description = "${demo ? DEMO_NOTE : ""}Travel data eSIM plans covering a country
 price_usd = 0
 method = "POST"
 path = "/quote"${key}
+representative_queries = ["travel eSIM for Japan", "cheapest eSIM data plan for a trip", "eSIM price for a country"]
 input_schema = { type = "object", required = ["country"], properties = { country = { type = "string", description = "ISO 3166-1 alpha-2 code of the destination", enum = [${ordered.map(q).join(", ")}] }, min_gb = { type = "number" }, min_days = { type = "integer" }, max_usd = { type = "number" }, limit = { type = "integer" } } }
 
 # Status and refund carry a private status_token: call the seller directly, never through a hub.
