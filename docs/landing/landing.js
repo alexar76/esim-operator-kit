@@ -436,8 +436,7 @@ function pickLang() {
   const q = new URLSearchParams(location.search).get("lang");
   if (LANGS.includes(q)) return q;
   try { const s = localStorage.getItem("esim-kit-lang"); if (LANGS.includes(s)) return s; } catch { /* storage off */ }
-  const n = (navigator.language || "en").slice(0, 2).toLowerCase();
-  return LANGS.includes(n) ? n : "en";
+  return "en";
 }
 
 function applyLang(l) {
