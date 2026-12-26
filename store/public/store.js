@@ -160,6 +160,8 @@
     var head = h("p", { class: "status " + (o.status === "delivered" ? "good" : o.status === "awaiting_payment" ? "" : "bad"), text: ui.status[o.status] || o.status });
     var plan = h("p", { class: "muted", text: planLabel(o.offer) + " · $" + o.price_usd });
     if (o.status === "delivered" && o.esim) return show(h("div", { class: "panel" }, head, plan, esimView(o.esim)));
+    // A transfer sent in time can still be named after the order expired.
+    if (o.status === "expired" && o.method === "evm" && o.intent) return show(h("div", { class: "panel" }, head, plan, busy ? h("p", null, h("span", { class: "spin" }), " ", busy) : hashForm(o)));
     if (o.status !== "awaiting_payment") return show(h("div", { class: "panel" }, head, plan));
     var body = busy ? h("p", null, h("span", { class: "spin" }), " ", busy) : payView(o);
     show(h("div", { class: "panel" }, head, plan, body, h("p", { class: "muted", text: ui.holds.replace("{min}", minutesLeft(o)) })));
@@ -183,10 +185,21 @@
   }
   function fill(t, vars) { return String(t).replace(/\{(\w+)\}/g, function (_, k) { return vars[k] != null ? vars[k] : ""; }); }
 
+  function failer(o, err) {
+    return function (msg) { busy = null; lastDrawn = ""; err.textContent = msg; err.hidden = false; render(o); root.querySelector(".panel").appendChild(err); };
+  }
+  function hashForm(o) {
+    var fail = failer(o, h("p", { class: "err", hidden: "" }));
+    var input = h("input", { type: "text", placeholder: "0x…", autocomplete: "off", spellcheck: "false", "aria-label": ui.pasteHash });
+    var check = h("button", { type: "button", class: "ghost", text: ui.checkHash });
+    check.addEventListener("click", function () { claim(o, input.value, fail); });
+    return h("div", null, h("p", { class: "muted", text: ui.pasteHash }), h("div", { class: "hash" }, input, check));
+  }
+
   function payView(o) {
     var i = o.intent || {};
     var err = h("p", { class: "err", hidden: "" });
-    var fail = function (msg) { busy = null; lastDrawn = ""; err.textContent = msg; err.hidden = false; render(o); root.querySelector(".panel").appendChild(err); };
+    var fail = failer(o, err);
     if (o.method === "usdc-base") {
       var b = h("button", { type: "button", text: ui.connectEvm });
       b.addEventListener("click", function () { payEvm(o, fail); });
@@ -195,9 +208,6 @@
     if (o.method === "evm") {
       var send = h("button", { type: "button", text: ui.payWallet });
       send.addEventListener("click", function () { payEvmTransfer(o, fail); });
-      var input = h("input", { type: "text", placeholder: "0x…", autocomplete: "off", spellcheck: "false", "aria-label": ui.pasteHash });
-      var check = h("button", { type: "button", class: "ghost", text: ui.checkHash });
-      check.addEventListener("click", function () { claim(o, input.value, fail); });
       return h("div", null,
         h("p", { class: "amount", text: i.amount_display }),
         h("p", { class: "muted", text: ui.network + ": " + i.chain_name }),
@@ -206,7 +216,7 @@
         h("h3", { text: ui.orManual }),
         kv([[ui.to, i.to, true], [ui.amount, i.amount_display, false]]),
         qrBox(i),
-        h("p", { class: "muted", text: ui.pasteHash }), h("div", { class: "hash" }, input, check), err);
+        hashForm(o), err);
     }
     if (o.method === "tron") {
       var tl = (window.tronLink || window.tronWeb) ? h("button", { type: "button", text: ui.tronLink }) : null;

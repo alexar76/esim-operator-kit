@@ -207,6 +207,7 @@ pour consulter l'eSIM plus tard.
 |---|---|---|---|
 | 400 | `unknown_offer` | L'`offer_id` n'est pas (plus) au catalogue. | Redemandez des offres. |
 | 400 | `bad_quote_token` | Le `quote_token` n'a pas été émis par ce vendeur pour cet `offer_id` (modifié, ou d'une autre offre). | Renvoyez-le tel que la demande l'a rendu, ou omettez-le. |
+| 400 | `authorization_too_long` | L'autorisation de paiement reste valable plus d'une heure. Pas facturé. | Signez-en une qui expire plus tôt (les clients x402 utilisent cinq minutes). |
 | 402 | (conditions x402) | Paiement requis, ou paiement refusé : mauvais montant, USDC insuffisant, expiré. | Payez, ou corrigez le portefeuille. |
 | 402 | `self_send_not_allowed` | Le portefeuille payeur est l'adresse du vendeur lui-même : le facilitateur refuse un paiement à soi-même. | Payez depuis un autre portefeuille. |
 | 402 | `invalid_exact_evm_insufficient_balance` | Le portefeuille payeur détient moins d'USDC sur Base que le prix. | Approvisionnez le portefeuille. |

@@ -207,6 +207,7 @@ consultar la eSIM más tarde.
 |---|---|---|---|
 | 400 | `unknown_offer` | El `offer_id` no está (ya) en el catálogo. | Consulta de nuevo. |
 | 400 | `bad_quote_token` | El `quote_token` no es uno que este vendedor emitió para este `offer_id` (modificado, o de otra oferta). | Envíalo tal como lo devolvió la consulta, o no lo envíes. |
+| 400 | `authorization_too_long` | La autorización de pago es válida durante más de una hora. No cobrado. | Firma una que caduque antes (los clientes x402 usan cinco minutos). |
 | 402 | (condiciones x402) | Hace falta pagar, o el pago fue rechazado: importe incorrecto, USDC insuficiente, caducado. | Paga, o arregla el monedero. |
 | 402 | `self_send_not_allowed` | El monedero que paga es la propia dirección del vendedor: el facilitador rechaza un pago a uno mismo. | Paga desde otro monedero. |
 | 402 | `invalid_exact_evm_insufficient_balance` | El monedero que paga tiene menos USDC en Base que el precio. | Recarga el monedero. |

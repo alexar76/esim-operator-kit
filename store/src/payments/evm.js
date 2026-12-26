@@ -2,7 +2,8 @@ import { recoverMessageAddress } from "viem";
 // USDC and USDT on six EVM networks, paid by an ordinary token transfer and proved by its hash.
 //
 // The buyer's wallet sends `transfer(store, amount)` on the token contract (the page builds the
-// call; a buyer paying from an exchange pastes the hash instead). The store checks the receipt on
+// call; a buyer who paid from another device pastes the hash and signs for it with the paying wallet, so a
+// withdrawal from an exchange cannot be claimed). The store checks the receipt on
 // the network itself: a successful transaction, a Transfer event of that token to the store of at
 // least the price, enough confirmations, and a block no older than the order — and one transaction
 // pays one order. USDT has no EIP-3009 signature, so this path, not the gasless one, serves it.
@@ -106,7 +107,9 @@ export function evmTransfer({ payTo = "", chains = Object.keys(EVM_CHAINS).map(N
         && l.topics?.[0] === TRANSFER && (!payer || String(l.topics?.[1]).toLowerCase() === `0x${word(payer)}`) && String(l.topics?.[2]).toLowerCase() === to && BigInt(l.data) >= BigInt(intent.units));
       if (!log) return { status: "wrong", reason: "no_transfer_to_store" };
       const block = await rpc(cid, "eth_getBlockByNumber", [receipt.blockNumber, false]);
-      if (Number(block?.timestamp) * 1000 < since) return { status: "wrong", reason: "older_than_order" };
+      // A node that has the receipt but not its block yet has not shown when it was paid: ask again.
+      if (!(Number(block?.timestamp) > 0)) return { status: "pending", confirming: true };
+      if (Number(block.timestamp) * 1000 < since) return { status: "wrong", reason: "older_than_order" };
       const head = Number(await rpc(cid, "eth_blockNumber", []));
       if (head - Number(receipt.blockNumber) + 1 < intent.confirmations) return { status: "pending", confirming: true };
       return { status: "paid", ref: `evm:${cid}:${hash.toLowerCase()}`, payer: `0x${log.topics[1].slice(-40)}`, units: BigInt(log.data).toString() };

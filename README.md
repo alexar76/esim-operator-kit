@@ -274,6 +274,12 @@ No network and no keys needed. A live test order against eSIM Access (2026-10-14
 cancelled a profile through this code; the same payment sent twice found the same profile. A real agent purchase over x402 on a private test node was delivered and settled on Base (0.31 USDC,
 transaction `0xe61f…0982`); paid from the seller's own wallet, it was refused with `self_send_not_allowed`.
 
+## Publishing the npm package
+
+`@aimarket/esim-rails` is published from a version tag on [alexar76/esim-operator-kit](https://github.com/alexar76/esim-operator-kit) by [`.github/workflows/publish-npm.yml`](.github/workflows/publish-npm.yml), with npm Trusted Publishing and provenance. No npm token is stored. The tag must equal `version` in `rails/package.json`. The storefront is not published to npm.
+
+One-time, by an owner of the package on npmjs.com (package → Settings → Trusted Publisher → GitHub Actions): organization or user `alexar76`, repository `esim-operator-kit`, workflow filename `publish-npm.yml`, environment `npm`. Allow direct `npm publish`.
+
 ## License
 
 MIT — see [LICENSE](LICENSE).

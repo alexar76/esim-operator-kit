@@ -64,7 +64,7 @@ export function httpSupplier({ url, secret, fetchImpl = globalThis.fetch, timeou
       if (res.status === 404 && path === "/balance") return null;
       const code = String(doc?.error || `http_${res.status}`).slice(0, 40);
       throw new SupplierError(code, String(doc?.message || `the supplier answered HTTP ${res.status}`).slice(0, 200),
-                              { status: res.status, retryable: doc?.retryable === true || res.status === 429 || res.status >= 500 });
+                              { status: res.status, retryable: doc?.retryable === true || res.status === 429 || res.status >= 500, notPlaced: res.status === 429 });
     }
     if (!doc || typeof doc !== "object") throw new SupplierError("bad_answer", "the supplier answered without JSON", { retryable: true });
     return doc;

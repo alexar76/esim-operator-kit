@@ -79,8 +79,8 @@ export function createOrders({ db, supplier: configured, railsStore, statusSecre
   // on it, so nothing is bought twice). Until 2026-11-11 it became a terminal refund_due after
   // the 45 s allocation wait, with the eSIM already bought and no loop retrying the delivery
   // (audit desks-stripe-1). Only a definite refusal still means refund_due.
-  async function deliverOrHold(o, ref) {
-    try { await deliver(o, ref); delete o.error; delete o.delivery_retry; }
+  async function deliverOrHold(o, ref, maxWaitMs = allocationWaitMs) {
+    try { await deliver(o, ref, maxWaitMs); delete o.error; delete o.delivery_retry; }
     catch (err) {
       if (err?.code === "allocation_pending" || err?.retryable) {
         o.status = "procurement_pending";
@@ -93,12 +93,12 @@ export function createOrders({ db, supplier: configured, railsStore, statusSecre
     }
   }
 
-  async function deliver(o, ref) {
+  async function deliver(o, ref, maxWaitMs = allocationWaitMs) {
     // The cost the order was quoted at: a plan whose price moved since is refused, not charged.
     const cost = o.cost_usd ?? (o.wholesale_units ? o.wholesale_units / 10_000 : undefined);
     const { delivery } = await fulfil({ supplier, store: railsStore, secret: statusSecret,
                                         offer: { ...o.offer, _cost_usd: cost }, paymentRef: ref,
-                                        maxWaitMs: allocationWaitMs, now });
+                                        maxWaitMs, now });
     o.delivery = { esim_tran_no: delivery.esim_tran_no, status_token: delivery.status_token };
     o.status = "delivered";
     o.delivered_at = new Date(now()).toISOString();
@@ -153,7 +153,8 @@ export function createOrders({ db, supplier: configured, railsStore, statusSecre
       o.intent = m.kind === "redirect" ? null : await m.intent(o, { asset });
       // An exact-amount method (Tron) tells orders apart by amount: no two open orders may ask the same.
       if (o.intent?.exact) {
-        const open = (await db.all()).filter((x) => x.method === m.id && now() - x.created_ms <= WATCH_MS + 60_000);
+        const open = (await db.all()).filter((x) => x.method === m.id
+          && (x.status === "awaiting_payment" || now() - x.created_ms <= WATCH_MS + 60_000));
         for (let i = 0; i < 8 && open.some((x) => x.intent?.units === o.intent.units); i++) o.intent = await m.intent(o, { asset });
         if (open.some((x) => x.intent?.units === o.intent.units)) return { error: "temporarily_unavailable" };
       }
@@ -237,8 +238,10 @@ export function createOrders({ db, supplier: configured, railsStore, statusSecre
     async claim(id, token, hash, proof) {
       const o = await load(id, token);
       if (!o) return { error: "not_found" };
-      if (o.status !== "awaiting_payment") return { order: view(o) };
       const m = method(o.method);
+      // A transfer sent in time can be named late: the page was closed, the wallet was slow. An expired
+      // order opens again for its claim; a claim that proves wrong lets the watcher expire it once more.
+      if (o.status !== "awaiting_payment" && !(o.status === "expired" && m?.kind === "claim")) return { order: view(o) };
       if (!m || m.kind !== "claim") return { error: "wrong_method" };
       const h = String(hash || "").trim().toLowerCase();
       if (!/^0x[0-9a-f]{64}$/.test(h)) return { error: "not_a_hash" };
@@ -246,6 +249,7 @@ export function createOrders({ db, supplier: configured, railsStore, statusSecre
       if (taken) return { error: "used" };
       const owner = await m.claimOwner(o.intent, h, proof);
       if (!owner) return { error: "payer_signature_required" };
+      o.status = "awaiting_payment";
       o.claim = { hash: h, at: now(), payer: owner };
       await save(o);
       return this.checkClaim(o);
@@ -286,7 +290,7 @@ export function createOrders({ db, supplier: configured, railsStore, statusSecre
     async reconcile() {
       // Final payments still waiting for their profile (deliverOrHold): ask again, give up after a day.
       for (const o of (await db.all()).filter(x => x.status === "procurement_pending" && x.delivery_retry)) {
-        await deliverOrHold(o, o.delivery_retry.ref);
+        await deliverOrHold(o, o.delivery_retry.ref, 0);   // no waiting here: every other order is behind this one
         if (o.status === "procurement_pending" && now() - o.delivery_retry.since_ms > DELIVERY_RETRY_MS) {
           o.status = "refund_due";
           o.error = "allocation_timeout";
@@ -303,7 +307,7 @@ export function createOrders({ db, supplier: configured, railsStore, statusSecre
         o.reconciliation.reason = r.reason ?? null;
         if (r.status === "paid") {
           if (!o.delivery) {
-            try { await deliver(o, o.payment.ref); }
+            try { await deliver(o, o.payment.ref, 0); }
             catch (err) {
               o.status = "procurement_pending";
               o.error = err.code || "allocation_pending";
@@ -360,8 +364,8 @@ export function createOrders({ db, supplier: configured, railsStore, statusSecre
           await save(o);
         }
       }
-      // Pending chain claims and bound card sessions keep their own lifecycle.
-      for (const o of all.filter((x) => x.status === "awaiting_payment" && !x.claim
+      // Pending chain claims and bound card sessions keep their own lifecycle; a pushed payment gets a last look below.
+      for (const o of all.filter((x) => x.status === "awaiting_payment" && !x.claim && method(x.method)?.kind !== "push"
         && !(x.method === "stripe" && x.checkout?.session) && now() - x.created_ms > WATCH_MS)) {
         o.status = "expired";
         await save(o);
@@ -372,12 +376,15 @@ export function createOrders({ db, supplier: configured, railsStore, statusSecre
       }
       const open = all.filter((o) => o.status === "awaiting_payment" && method(o.method)?.kind === "push");
       for (const o of open) {
-        if (now() - o.created_ms > WATCH_MS) { o.status = "expired"; await save(o); continue; }
-        if (!o.intent) continue;
+        // Its day is over only when the network, asked after that day, shows no payment: one sent in the last
+        // minutes, or while the store or the network's API was down, is still this order's payment.
+        const over = now() - o.created_ms > WATCH_MS;
+        const expire = async () => { if (over) { o.status = "expired"; await save(o); } };
+        if (!o.intent) { await expire(); continue; }
         let found;
         try { found = await method(o.method).find(o.intent, { since: o.created_ms - 60_000 }); } catch { continue; }
-        if (found.status === "pending") continue;
-        if (!found.ref || (await db.all()).some(x => x.id !== o.id && x.payment?.ref === found.ref)) continue;
+        if (found.status === "pending" || !found.ref
+          || (await db.all()).some(x => x.id !== o.id && x.payment?.ref === found.ref)) { await expire(); continue; }
         o.payment = { ref: found.ref, payer: found.payer, units: found.units };
         await save(o);
         if (found.status === "underpaid") { o.status = "underpaid"; await save(o); continue; }

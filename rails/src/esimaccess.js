@@ -20,8 +20,10 @@ export function sign({ timestamp, requestId, accessCode, body, secretKey }) {
 }
 
 export class SupplierError extends Error {
-  constructor(code, message, { status = 0, retryable = false } = {}) {
+  /** `notPlaced`: the supplier certainly did not take the order (a rate limit), so a retry may place it. */
+  constructor(code, message, { status = 0, retryable = false, notPlaced = false } = {}) {
     super(message);
+    this.notPlaced = notPlaced;
     this.code = String(code);
     this.status = status;
     this.retryable = retryable;
@@ -71,7 +73,7 @@ export function createClient({ accessCode, secretKey, base = DEFAULT_BASE, fetch
     try { doc = await res.json(); } catch { doc = null; }
     if (!res.ok || !doc) {
       throw new SupplierError(`http_${res.status}`, `the supplier answered HTTP ${res.status}`,
-                              { status: res.status, retryable: res.status === 429 || res.status >= 500 });
+                              { status: res.status, retryable: res.status === 429 || res.status >= 500, notPlaced: res.status === 429 });
     }
     if (doc.success !== true && doc.success !== "true") {
       const code = String(doc.errorCode ?? "unknown");
@@ -102,6 +104,8 @@ export function createClient({ accessCode, secretKey, base = DEFAULT_BASE, fetch
     },
     /** The profiles of an order (or one profile): throws a retryable 200010 while still allocating. */
     async profiles({ orderNo, esimTranNo }) {
+      // Without either filter the supplier lists the whole account: other buyers' profiles.
+      if (!orderNo && !esimTranNo) throw new SupplierError("no_reference", "a profile query needs an order or a profile number");
       const obj = await call("esim/query", {
         ...(orderNo ? { orderNo } : {}), ...(esimTranNo ? { esimTranNo } : {}), pager: { pageNum: 1, pageSize: 20 },
       });

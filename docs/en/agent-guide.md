@@ -205,6 +205,7 @@ a ticket or a calendar event. Keep `esim_tran_no` and `status_token` to check th
 |---|---|---|---|
 | 400 | `unknown_offer` | The `offer_id` is not in the catalogue (anymore). | Quote again. |
 | 400 | `bad_quote_token` | The `quote_token` is not one this seller issued for this `offer_id` (changed, or from another offer). | Send it as the quote returned it, or leave it out. |
+| 400 | `authorization_too_long` | The payment authorization stays valid for more than an hour. Not charged. | Sign one that expires sooner (x402 clients use five minutes). |
 | 402 | (x402 terms) | Payment required, or the payment was refused: wrong amount, not enough USDC, expired. | Pay, or fix the wallet. |
 | 402 | `self_send_not_allowed` | The paying wallet is the seller's own address: the facilitator refuses a payment to oneself. | Pay from another wallet. |
 | 402 | `invalid_exact_evm_insufficient_balance` | The paying wallet holds less USDC on Base than the price. | Top the wallet up. |

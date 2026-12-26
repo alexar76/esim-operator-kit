@@ -34,6 +34,10 @@ const QUOTE_REFUSALS = {
   quote_below_cost: "the wholesale cost has risen above the quoted price, so this seller cannot keep it; you were not charged. current_offer is a fresh quote: order again with its quote_token to pay its price",
 };
 
+// How far ahead a payment's validBefore may lie. The node buys the eSIM before the payment settles and
+// holds it until the authorization can no longer pay: one signed for a year would lock wholesale money for a year.
+export const MAX_AUTHORIZATION_LIFETIME_S = 3_600 + 60;
+
 export const CAPABILITIES = { quote: "esim.quote@v1", order: "esim.order@v1", status: "esim.status@v1" };
 
 export function ed25519Signer(pem) {
@@ -52,6 +56,13 @@ export function paymentRefOf(payload) {
   const nonce = String(auth.nonce || "").toLowerCase();
   return /^0x[0-9a-f]{40}$/.test(from) && /^0x[0-9a-f]{64}$/.test(nonce) ? `${from}:${nonce}` : "";
 }
+
+const validBeforeOfHeader = (header) => {
+  try {
+    const p = JSON.parse(Buffer.from(String(header), "base64").toString("utf8"));
+    return Number((p?.payload?.authorization ?? p?.payload)?.validBefore);
+  } catch { return NaN; }
+};
 
 export function paymentRefOfHeader(header) {
   try { return paymentRefOf(JSON.parse(Buffer.from(String(header), "base64").toString("utf8"))); } catch { return ""; }
@@ -317,13 +328,18 @@ export function createNode({
       if (record.settlement.status === "unpaid") return refuse(res, 409, "payment_not_received", "this authorization cannot pay; the order is closed");
       if (!["settled", "procurement_pending"].includes(record.settlement.status)) return refuse(res, 409, "settlement_pending", "payment outcome needs reconciliation; do not pay again");
       // Payment signatures/authorization nonces can become public on chain. They are NOT a recovery secret.
-      if (!record.recoveryHash || record.recoveryHash !== req.recoveryHash) {
+      // Before settlement nothing of them is public, so a buyer who sent no recovery value may still repeat
+      // the exact signed payment, as "allocation_pending" tells it to.
+      const samePayment = !record.recoveryHash && record.settlement.status === "procurement_pending";
+      if (!samePayment && (!record.recoveryHash || record.recoveryHash !== req.recoveryHash)) {
         return refuse(res, 409, "recovery_required", "use the private X-Esim-Recovery value from the original request");
       }
       if (record.settlement.status === "settled") {
         req.paidReplay = record.settlement;
         req.recoveredOffer = record.offer;
       }
+    } else if (validBeforeOfHeader(header) * 1000 > now() + MAX_AUTHORIZATION_LIFETIME_S * 1000) {
+      return refuse(res, 400, "authorization_too_long", "sign an authorization that expires within an hour: this seller buys the eSIM before the payment settles; you were not charged");
     }
     return next();
   });
@@ -463,7 +479,7 @@ export function createNode({
           if (r.status === "paid") {
             if (!latest.profileId && !latest.esimTranNo) {
               await fulfil({ supplier, store, secret,
-                offer: { ...latest.offer, _cost_usd: latest.costUsd }, paymentRef: ref, maxWaitMs: orderWaitMs });
+                offer: { ...latest.offer, _cost_usd: latest.costUsd }, paymentRef: ref, maxWaitMs: 0 });   // the next pass asks again; other payments wait behind this one
             }
             await recordSettled({ payload: { authorization: checkpoint } }, { success: true, transaction: r.transaction, network: "eip155:8453", payer: checkpoint.from });
           } else if (r.status === "unpaid") {

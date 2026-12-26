@@ -32,6 +32,25 @@ export function tokenMatches(secret, profileId, token) {
   return got.length === want.length && timingSafeEqual(got, want);
 }
 
+const CANCELLED = new Set(["CANCEL", "CANCELLED", "CANCELED"]);
+const isCancelled = (p) => CANCELLED.has(String(p?.state ?? "").toUpperCase());
+
+/**
+ * Ask the supplier to cancel, with the intent on the record first: if the answer is lost, the next ask knows
+ * that a profile found cancelled was cancelled by us. A definite "no" takes the intent back.
+ */
+async function cancelProfile(sup, store, transactionId, record, profileId) {
+  const repeat = Boolean(record.cancelling);
+  if (!repeat) {
+    record = { ...record, cancelling: true };
+    await store.put(transactionId, record);
+  }
+  try { await sup.cancel({ profileId, repeat }); } catch (err) {
+    if (err instanceof SupplierError && !err.retryable) await store.put(transactionId, { ...record, cancelling: false });
+    throw err;
+  }
+}
+
 const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
 // Records written before the supplier interface named things neutrally.
 const orderRefOf = (r) => r.orderRef ?? r.orderNo ?? null;
@@ -82,6 +101,8 @@ export async function fulfil({ supplier, client, store, secret, offer, paymentRe
   const sup = asSupplier(supplier ?? client);
   const transactionId = transactionIdFor(paymentRef);
   let record = await store.get(transactionId);
+  // An order was sent for this payment before and its answer never reached the record.
+  const attemptedAt = record?.procurement === "ordering" ? Date.parse(record.at) || now() : undefined;
   if (!record) {
     // A durable intent precedes the external purchase. If its response is lost,
     // recovery uses the same supplier transaction id, never a second purchase.
@@ -95,13 +116,23 @@ export async function fulfil({ supplier, client, store, secret, offer, paymentRe
     throw Object.assign(new Error("payment belongs to a different or closed order"), { code: "order_closed" });
   }
   if (!orderRefOf(record)) {
+    if (["not_placed", "rejected"].includes(record.procurement)) {
+      record = { ...record, procurement: "ordering", at: new Date(now()).toISOString() };
+      await store.put(transactionId, record);
+    }
     try {
-      const placed = await sup.order({ transactionId, planId: record.offerId, costUsd: record.costUsd });
+      const placed = await sup.order({ transactionId, planId: record.offerId, costUsd: record.costUsd,
+                                       ...(attemptedAt ? { attemptedAt } : {}) });
       record = { ...record, orderRef: placed.orderRef, procurement: "ordered" };
       await store.put(transactionId, record);
     } catch (err) {
       if (err instanceof SupplierError && !err.retryable) {
         await store.put(transactionId, { ...record, procurement: "rejected" });
+      } else if (err?.notPlaced && !attemptedAt) {
+        await store.put(transactionId, { ...record, procurement: "not_placed" });
+      } else if (attemptedAt && !err?.notPlaced && err?.code !== "order_unknown") {
+        // This attempt may have been sent too: whoever looks it up after a restart counts from now.
+        await store.put(transactionId, { ...record, at: new Date(now()).toISOString() });
       }
       throw err;
     }
@@ -129,14 +160,25 @@ export async function release({ supplier, client, store, transactionId }) {
   if (!record) return false;
   if (record.released) return true;
   const sup = asSupplier(supplier ?? client);
-  if (record.procurement === "rejected") {
+  if (["rejected", "not_placed"].includes(record.procurement)) {
     await store.put(transactionId, { ...record, released: true });
     return true;
   }
   if (!orderRefOf(record) && !profileIdOf(record)) {
     // Resolve a lost supplier response by its idempotency key. Only called
     // after finalized proof that the buyer's payment cannot land.
-    const placed = await sup.order({ transactionId, planId: record.offerId, costUsd: record.costUsd });
+    let placed;
+    try {
+      placed = await sup.order({ transactionId, planId: record.offerId, costUsd: record.costUsd,
+                                 attemptedAt: Date.parse(record.at) || Date.now(), resolveOnly: true });
+    } catch (err) {
+      if (err?.code === "order_unknown") return false;   // nobody knows yet: ask again later
+      throw err;
+    }
+    if (placed.notPlaced) {
+      await store.put(transactionId, { ...record, released: true });
+      return true;
+    }
     record = { ...record, orderRef: placed.orderRef, procurement: "ordered" };
     await store.put(transactionId, record);
   }
@@ -144,8 +186,8 @@ export async function release({ supplier, client, store, transactionId }) {
     ? { profileId: profileIdOf(record) } : { orderRef: orderRefOf(record) });
   const profile = profiles.find(p => p?.profileId);
   if (!profile) return false; // Allocation still pending: recovery must keep trying.
-  if (!["CANCEL", "CANCELLED", "CANCELED"].includes(profile.state)) {
-    await sup.cancel({ profileId: profile.profileId });
+  if (!isCancelled(profile)) {
+    await cancelProfile(sup, store, transactionId, record, profile.profileId);
   }
   record = { ...record, profileId: profile.profileId };
   await store.put(transactionId, { ...record, released: true });
@@ -198,8 +240,9 @@ async function refundOnce({ supplier, store, transactionId, esimTranNo, refunder
     if (p && (p.installed || Number(p.dataUsedBytes) > 0 || ["IN_USE", "USED_UP"].includes(p.state))) {
       throw fail("in_use", "this eSIM was installed or has used data: it cannot be refunded");
     }
-    try {
-      await sup.cancel({ profileId: esimTranNo });
+    // Cancelled already, by an earlier ask whose answer was lost: the supplier has paid us back, so the buyer is owed.
+    if (!(record.cancelling && isCancelled(p))) try {
+      await cancelProfile(sup, store, transactionId, record, esimTranNo);
     } catch (err) {
       if (err instanceof SupplierError && !err.retryable) throw fail("in_use", `the supplier will not cancel this eSIM (${err.code})`);
       throw err;

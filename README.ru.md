@@ -273,6 +273,12 @@ cd ../store && npm ci && npm test   # витрина, десять сетей, �
 профиль через этот код; один и тот же платёж, отправленный дважды, нашёл тот же профиль. Настоящая покупка агентом по x402 на закрытом тестовом узле выдана и проведена в Base (0.31 USDC,
 транзакция `0xe61f…0982`); оплата с кошелька самого продавца отклонена с `self_send_not_allowed`.
 
+## Публикация npm-пакета
+
+`@aimarket/esim-rails` публикуется с тега версии в [alexar76/esim-operator-kit](https://github.com/alexar76/esim-operator-kit) workflow [`.github/workflows/publish-npm.yml`](.github/workflows/publish-npm.yml): npm Trusted Publishing и provenance, без сохранённого npm-токена. Тег должен совпадать с `version` в `rails/package.json`. Витрина в npm не публикуется.
+
+Один раз владелец пакета на npmjs.com (пакет → Settings → Trusted Publisher → GitHub Actions): organization or user `alexar76`, repository `esim-operator-kit`, workflow filename `publish-npm.yml`, environment `npm`. Нужно разрешить прямой `npm publish`.
+
 ## Лицензия
 
 MIT — см. [LICENSE](LICENSE).

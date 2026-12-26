@@ -5,9 +5,14 @@
 //   catalog()                             → Plan[]      the plans you sell, at your cost
 //   order({ transactionId, planId, costUsd }) → { orderRef }
 //                                            one profile of one plan; idempotent by transactionId:
-//                                            the same id again is the same order, never a second one
+//                                            the same id again is the same order, never a second one.
+//                                            A supplier that has no such key also gets `attemptedAt` (ms) when
+//                                            an earlier attempt ended without an answer, and `resolveOnly` when
+//                                            the order is wanted only to undo it: it looks the order up, throws a
+//                                            retryable "order_unknown" when it cannot tell, and never buys twice
 //   profiles({ orderRef } | { profileId })  → Profile[]  [] while the profile is still being made
-//   cancel({ profileId })                   → true       an unused profile, refunded to you
+//   cancel({ profileId, repeat })           → true       an unused profile, refunded to you; `repeat`: an earlier
+//                                            cancel of this profile ended without an answer
 //   balance()                               → { usd } | null   null when there is no balance to watch
 //
 //   Plan     { id, name, countries: ["FR", …], kind?: country|region|global, data_bytes, days,
@@ -74,6 +79,8 @@ export function esimAccessSupplier(client) {
     async order({ transactionId, planId, costUsd }) {
       // The cost the plan was quoted at goes with the order: a plan whose price moved since is refused, not charged.
       const r = await client.order({ transactionId, slug: planId, priceUnits: Number.isFinite(costUsd) ? Math.round(costUsd * PRICE_UNITS) : undefined });
+      // An order without its number cannot be asked for later. The same transactionId finds it again.
+      if (!r?.orderNo) throw new SupplierError("bad_answer", "the supplier's order answer has no order number", { retryable: true });
       return { orderRef: r.orderNo };
     },
     async profiles({ orderRef, profileId }) {

@@ -1,7 +1,30 @@
 # Changelog
 
-## Unreleased
+## 0.5.2 — 2026-12-26
 
+`@aimarket/esim-rails` 0.5.2 and the storefront: what happens to the money when an answer is lost, and a checker for
+sellers who run their own node.
+
+- **A refund no longer gets stuck when the supplier's cancel answer is lost.** The node records that it asked before it asks. If the profile is then found cancelled, the buyer is paid back; before, the next ask got the supplier's "no" and the refund ended as `in_use`.
+- **Airalo and eSIM Go: a lost order answer never buys a second eSIM.** Airalo is asked for the order by its description first. eSIM Go cannot be asked, so the order stays `order_unknown` and is not sent again. A paid order is now delivered after a restart too: its eSIM is read from the order.
+- **eSIM Access: an order answer without an order number is asked for again,** and a profile query without a number is refused. Without a number the supplier lists the whole account.
+- **An authorization valid for more than an hour is refused before anything is bought** (`400 authorization_too_long`): the node holds the bought eSIM until the authorization can no longer pay.
+- **A buyer who sent no `X-Esim-Recovery` can collect an eSIM that was not ready** (`503 allocation_pending`) with the same signed payment, as that answer says. Once the payment has settled, the recovery value is still required.
+- **Storefront: a TON, Tron or Solana order expires only after a last look at the network shows no payment.** Before, a payment sent in the last minutes of its day, or while the network's API was down, was never found.
+- **Storefront: an EVM transfer can be named after its order expired,** and a receipt whose block the node cannot show yet waits instead of passing the age check.
+- Reconciliation no longer waits up to 45 seconds for one unfinished eSIM while other orders stand behind it.
+- **A refund whose outcome is unknown stays pending.** The refund authorization's nonce is saved before the first request
+  that carries it. A refund that certainly was not sent (above a limit, refused by the facilitator) is handed to the
+  operator as due; any other failure is `agent_order.refund_pending`: check the refund wallet before paying by hand.
+- **Webhooks:** the schema now names `agent_order.refund_due`, `agent_order.refund_pending` and `agent_order.refunded`.
+  A repeated request for the same refund state carries the same event ID, so a receiver can drop the copy.
+- **New: `esim-rails-check`,** the conformance check as a small archive with no dependencies, for a seller that already has
+  its own API (`npm run pack:check` in the kit, `rails/spec/conformance.md`). It is not a separate npm package. The check
+  also looks at the advertised refund route and follows the status address in the seller's listing.
+- `node.toml` written by the kit carries `representative_queries`, sample requests a hub can search by.
+- The example backend and the example webhook relay limit requests per minute; the relay answers 400 to a body that is not
+  JSON. `stripTrailingSlashes` is exported. `ws` is pinned to 8.23.0 (GHSA-37g9-w4hg-h9qr
+  is fixed there), `express-rate-limit` is a direct dependency.
 - The hosted demo links 24 more country pages to their price comparison on modelmarket.dev (India, Saudi Arabia, Pakistan, Rwanda, Bhutan, Timor-Leste, Dominica, Tajikistan, South Africa, Guinea-Bissau, Morocco, French Guiana, Hungary, Malawi, Martinique, Canada, Azerbaijan, Kazakhstan, Mozambique, Hong Kong, Vietnam, Argentina, Peru, China). An operator's own store is unchanged: the links appear only on esim-shop.modelmarket.dev.
 
 ## 0.5.1 — 2026-11-18

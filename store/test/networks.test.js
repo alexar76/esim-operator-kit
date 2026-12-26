@@ -195,3 +195,53 @@ test("Solana: a Solana Pay link with a fresh reference, and a payment found by t
   await orders.watch();
   assert.equal((await orders.get(b.order.id, b.token)).status, "underpaid");
 });
+
+test("Tron: a payment sent in the last minutes of the order's day is found after it; an unanswered look expires nothing", async () => {
+  let clock = Date.now(), down = false;
+  const transfers = [];
+  const orders = await shop([tronUsdt({ address: STORE_TRON, fetchImpl: async () => (down ? new Response("", { status: 503 }) : json({ data: transfers })) })], { now: () => clock });
+  const paid = await orders.create({ offerId: "EU-30_3_7", methodId: "tron" });
+  const unpaid = await orders.create({ offerId: "EU-30_3_7", methodId: "tron" });
+  transfers.push({ transaction_id: "ab".repeat(32), from: "TBuyer", to: STORE_TRON, type: "Transfer", value: paid.order.intent.units, token_info: { address: USDT_TRON } });
+  clock += 25 * 3_600_000;
+  down = true;
+  await orders.watch();
+  assert.equal((await orders.get(paid.order.id, paid.token)).status, "awaiting_payment");
+  assert.equal((await orders.get(unpaid.order.id, unpaid.token)).status, "awaiting_payment");
+  down = false;
+  await orders.watch();
+  assert.equal((await orders.get(paid.order.id, paid.token)).status, "delivered");
+  assert.equal((await orders.get(unpaid.order.id, unpaid.token)).status, "expired");
+});
+
+test("EVM: a receipt whose block the node cannot show yet is pending, not paid", async () => {
+  const token = EVM_CHAINS[56].tokens.USDT[0];
+  const intent = evmTransfer({ payTo: STORE_EVM }).intent({ price_cents: 540 }, { asset: { chainId: 56, token: "USDT" } });
+  const node = evmNode({ timestamp: Date.now(), receipt: () => ({ status: "0x1", blockNumber: "0x" + (990).toString(16), logs: [transferLog(token, STORE_EVM, intent.units)] }) });
+  const fetchImpl = async (u, init) => (JSON.parse(init.body).method === "eth_getBlockByNumber" ? json({ result: null }) : node.fetchImpl(u, init));
+  const r = await evmTransfer({ payTo: STORE_EVM, fetchImpl }).verify(intent, "0x" + "aa".repeat(32), { since: Date.now() });
+  assert.equal(r.status, "pending");
+});
+
+test("EVM: a transfer named after the order expired still delivers; a wrong one leaves it expired", async () => {
+  const token = EVM_CHAINS[42161].tokens.USDC[0];
+  let clock = Date.now(), to = "0x" + "cd".repeat(20), units = "0";
+  const node = evmNode({ chainId: 42161, timestamp: clock + 3_600_000, receipt: () => ({ status: "0x1", blockNumber: "0x" + (900).toString(16), logs: [transferLog(token, to, units)] }) });
+  const orders = await shop([evmTransfer({ payTo: STORE_EVM, fetchImpl: node.fetchImpl })], { now: () => clock });
+  const { order, token: key } = await orders.create({ offerId: "EU-30_3_7", methodId: "evm", asset: { chainId: 42161, token: "USDC" } });
+  units = order.intent.units;
+  clock += 25 * 3_600_000;
+  await orders.watch();
+  assert.equal((await orders.get(order.id, key)).status, "expired");
+  const hash = "0x" + "bc".repeat(32);
+  assert.equal((await orders.claim(order.id, key, hash)).error, "payer_signature_required");
+  assert.equal((await orders.get(order.id, key)).status, "expired");
+  const proof = { signature: await claimWallet.signMessage({ message: order.intent.claim_message + hash }) };
+  await orders.claim(order.id, key, hash, proof);          // a transfer to somebody else
+  await orders.watch();
+  assert.equal((await orders.get(order.id, key)).status, "expired");
+  to = STORE_EVM;
+  await orders.claim(order.id, key, hash, proof);
+  await orders.watch();
+  assert.equal((await orders.get(order.id, key)).status, "delivered");
+});

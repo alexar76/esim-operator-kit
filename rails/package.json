@@ -1,6 +1,6 @@
 {
   "name": "@aimarket/esim-rails",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "description": "SDK for eSIM operators on AIMarket rails: a seller node AI agents buy eSIMs from over x402, a supplier interface for your own provisioning system (or eSIM Access), signed webhooks for your CRM and billing, the esim.*@v1 JSON Schemas and a conformance check.",
   "type": "module",
   "license": "MIT",
@@ -79,6 +79,6 @@
     "@aimarket/x402-cdp"
   ],
   "overrides": {
-    "ws": "$ws"
+    "ws": "8.23.0"
   }
 }

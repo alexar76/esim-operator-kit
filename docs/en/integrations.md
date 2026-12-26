@@ -116,7 +116,7 @@ transaction id as the order description; `GET /v2/sims/{iccid}` and `/usage` for
 
 Know before you sell:
 
-- **Airalo orders have no idempotency key.** The adapter remembers each order by its payment while the process runs, and the node stores the order reference before it fetches the profile. A restart in the seconds between the two can leave one paid order without its eSIM in the kit: find it in Airalo's console by the description (the transaction id).
+- **Airalo orders have no idempotency key.** The adapter sends the transaction id as the order's description. When an order's answer was lost (a timeout, a 5xx, a restart), it looks the order up by that description before anything else, and sends a new one only after two minutes without finding it. After a restart the eSIM of a known order is read from the order again.
 - **Refunds are reviewed by Airalo** and credited as Airalo credit, not cash.
 - **The balance is not checked** before an order: keep your Airalo account funded.
 
@@ -142,7 +142,7 @@ during an unused-profile refund.
 
 Know before you sell:
 
-- **No idempotency key** at eSIM Go either: the same protection and the same caveat as Airalo.
+- **No idempotency key** at eSIM Go either, and its orders carry nothing of ours to search by. An order whose answer was lost is never sent again: it stays `order_unknown`, and the buyer's payment is not taken (an order already paid becomes refund due after a day). Look in eSIM Go's console whether the order was placed, and revoke it there if so.
 - **Refunds to balance are off by default** at eSIM Go: ask your account manager to enable them. Without that, a cancelled bundle is revoked without a refund.
 - **The balance is not checked** before an order.
 

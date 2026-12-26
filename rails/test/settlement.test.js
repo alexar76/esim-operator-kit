@@ -200,3 +200,38 @@ test('reconciled delivery remains recoverable when sales are disabled and the ca
     assert.deepEqual(t.counts(), { orders: 1, cancels: 0, attempts: 1 });
   } finally { await t.close(); }
 });
+
+test('without a recovery value the same signed payment still collects an eSIM that was not ready, and only until it settles', async () => {
+  const t = await serve(false, true, true);
+  try {
+    assert.equal((await t.call(t.header, '')).body.error, 'allocation_pending');
+    const other = Buffer.from(JSON.stringify({ payload: { ...JSON.parse(Buffer.from(t.header, 'base64')).payload, signature: 'another' } })).toString('base64');
+    assert.equal((await t.call(other, '')).body.error, 'payment_conflict');
+    t.finishAllocation();
+    const got = await t.call(t.header, '');
+    assert.equal(got.status, 200);
+    assert.equal(got.body.result.activation_code, 'LPA:1$fake$secret');
+    assert.equal((await t.call(t.header, '')).body.error, 'recovery_required');
+    assert.equal(t.counts().orders, 1);
+  } finally { await t.close(); }
+});
+
+test('a buyer who set a recovery value is still asked for it while the eSIM is being made', async () => {
+  const t = await serve(false, true, true);
+  try {
+    assert.equal((await t.call()).body.error, 'allocation_pending');
+    assert.equal((await t.call(t.header, '')).body.error, 'recovery_required');
+  } finally { await t.close(); }
+});
+
+test('an authorization that stays valid for a year buys nothing', async () => {
+  const t = await serve();
+  const signed = (seconds, nonce) => Buffer.from(JSON.stringify({ payload: { authorization: { from: '0x' + 'ab'.repeat(20), nonce: '0x' + nonce.repeat(32),
+    validBefore: String(Math.floor(Date.now() / 1000) + seconds) }, signature: 'synthetic' } })).toString('base64');
+  try {
+    const long = await t.call(signed(365 * 86_400, '22'));
+    assert.deepEqual([long.status, long.body.error], [400, 'authorization_too_long']);
+    assert.deepEqual(t.counts(), { orders: 0, cancels: 0, attempts: 0 });
+    assert.equal((await t.call(signed(300, '33'))).status, 200);
+  } finally { await t.close(); }
+});

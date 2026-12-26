@@ -195,6 +195,7 @@ export async function buyEsim(orderUrl, offer) {
 |---|---|---|---|
 | 400 | `unknown_offer` | 该 `offer_id` 不在（或已不在）目录中。 | 重新报价。 |
 | 400 | `bad_quote_token` | 该 `quote_token` 不是这个卖家为这个 `offer_id` 签发的（被改动，或来自另一个套餐）。 | 按报价返回的原样发送，或不发送。 |
+| 400 | `authorization_too_long` | 付款授权的有效期超过一小时。未扣款。 | 签署一个更早过期的授权（x402 客户端使用五分钟）。 |
 | 402 | （x402 条款） | 需要付款，或付款被拒：金额不对、USDC 不足、已过期。 | 付款，或修复钱包。 |
 | 402 | `self_send_not_allowed` | 付款钱包就是卖家自己的地址：facilitator 拒绝付款给自己。 | 换一个钱包付款。 |
 | 402 | `invalid_exact_evm_insufficient_balance` | 付款钱包在 Base 上的 USDC 少于价格。 | 给钱包充值。 |

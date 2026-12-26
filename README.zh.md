@@ -266,6 +266,12 @@ cd ../store && npm ci && npm test   # 店铺、十条网络、页面、/kit 文�
 同一笔付款发送两次，找到的是同一个配置文件。在私有测试节点上，一次真实的 x402 智能体购买已交付并在 Base 上结算（0.31 USDC，交易 `0xe61f…0982`）；
 从卖家自己的钱包付款则被以 `self_send_not_allowed` 拒绝。
 
+## 发布 npm 包
+
+`@aimarket/esim-rails` 由 [alexar76/esim-operator-kit](https://github.com/alexar76/esim-operator-kit) 上的版本标签经 [`.github/workflows/publish-npm.yml`](.github/workflows/publish-npm.yml) 发布，使用 npm Trusted Publishing 与 provenance，不保存 npm token。标签必须等于 `rails/package.json` 中的 `version`。店铺前端不会发布到 npm。
+
+一次性设置：软件包所有者在 npmjs.com（软件包 → Settings → Trusted Publisher → GitHub Actions）填写 organization or user `alexar76`、repository `esim-operator-kit`、workflow filename `publish-npm.yml`、environment `npm`，并允许直接 `npm publish`。
+
 ## 许可证
 
 MIT——见 [LICENSE](LICENSE)。

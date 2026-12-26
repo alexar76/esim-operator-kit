@@ -9,7 +9,7 @@ const destination = resolve(process.argv[2] ?? ".");
 const { version, license, engines, repository, bugs } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
 const stage = mkdtempSync(join(tmpdir(), "esim-rails-check-"));
 try {
-  for (const path of ["bin/esim-rails-check.mjs", "src/canonical.js", "src/check.js", "src/schema.js"]) {
+  for (const path of ["bin/esim-rails-check.mjs", "src/canonical.js", "src/check.js", "src/schema.js", "src/trim.js"]) {
     const target = join(stage, path);
     mkdirSync(dirname(target), { recursive: true });
     copyFileSync(join(root, path), target);
@@ -25,7 +25,9 @@ try {
     bin: { "esim-rails-check": "bin/esim-rails-check.mjs" },
   }, null, 2) + "\n");
   mkdirSync(destination, { recursive: true });
-  execFileSync(process.execPath, [process.env.npm_execpath, "pack", "--pack-destination", destination], {
+  const npm = process.env.npm_execpath;   // set by "npm run"; without it, the npm on PATH
+  const args = ["pack", "--pack-destination", destination];
+  execFileSync(npm ? process.execPath : "npm", npm ? [npm, ...args] : args, {
     cwd: stage,
     stdio: "inherit",
   });

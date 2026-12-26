@@ -119,7 +119,7 @@ del pago como descripción del pedido; `GET /v2/sims/{iccid}` y `/usage` para el
 
 Antes de vender:
 
-- **Los pedidos de Airalo no tienen clave de idempotencia.** El adaptador recuerda cada pedido por su pago mientras el proceso vive, y el nodo guarda la referencia del pedido antes de pedir el perfil. Un reinicio en los segundos entre ambos puede dejar un pedido pagado sin su eSIM en el kit: encuéntralo en la consola de Airalo por la descripción (el id de transacción).
+- **Los pedidos de Airalo no tienen clave de idempotencia.** El adaptador envía el id de transacción como descripción del pedido. Si la respuesta de un pedido se perdió (tiempo agotado, 5xx, reinicio), primero busca el pedido por esa descripción y solo envía otro tras dos minutos sin encontrarlo. Después de un reinicio, la eSIM de un pedido conocido se vuelve a leer del pedido.
 - **Airalo revisa los reembolsos** y los abona como crédito de Airalo, no en efectivo.
 - **El saldo no se comprueba** antes de un pedido: mantén tu cuenta de Airalo con fondos.
 
@@ -145,7 +145,7 @@ tu organización, que debe ser USD; los paquetes ilimitados quedan fuera de v1);
 
 Antes de vender:
 
-- **Tampoco hay clave de idempotencia** en eSIM Go: la misma protección y la misma advertencia que con Airalo.
+- **Tampoco hay clave de idempotencia** en eSIM Go, y sus pedidos no llevan nada nuestro por lo que buscar. Un pedido cuya respuesta se perdió nunca se envía de nuevo: queda como `order_unknown` y no se cobra al comprador (un pedido ya pagado pasa a reembolso pendiente al cabo de un día). Mira en la consola de eSIM Go si el pedido se creó y, si es así, revócalo allí.
 - **Los reembolsos al saldo están desactivados por defecto** en eSIM Go: pide a tu gestor de cuenta que los active. Sin eso, un paquete cancelado se revoca sin reembolso.
 - **El saldo no se comprueba** antes de un pedido.
 

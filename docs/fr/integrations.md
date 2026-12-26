@@ -120,7 +120,7 @@ pour le statut ; `POST /v2/refund` lors du remboursement d’un profil inutilis�
 
 À savoir avant de vendre :
 
-- **Les commandes Airalo n'ont pas de clé d'idempotence.** L'adaptateur retient chaque commande par son paiement tant que le processus tourne, et le nœud enregistre la référence de commande avant de demander le profil. Un redémarrage dans les secondes qui les séparent peut laisser une commande payée sans son eSIM dans le kit : retrouvez-la dans la console Airalo par sa description (l'id de transaction).
+- **Les commandes Airalo n'ont pas de clé d'idempotence.** L'adaptateur envoie l'id de transaction comme description de la commande. Si la réponse à une commande s'est perdue (délai dépassé, 5xx, redémarrage), il cherche d'abord la commande par cette description et n'en envoie une autre qu'après deux minutes sans la trouver. Après un redémarrage, l'eSIM d'une commande connue est relue depuis la commande.
 - **Les remboursements sont examinés par Airalo** et crédités en crédit Airalo, pas en argent.
 - **Le solde n'est pas vérifié** avant une commande : gardez votre compte Airalo approvisionné.
 
@@ -146,7 +146,7 @@ matching id ; `GET /esims/{iccid}` et `/bundles` pour le statut et la consommati
 
 À savoir avant de vendre :
 
-- **Pas de clé d'idempotence** chez eSIM Go non plus : la même protection et la même réserve qu'avec Airalo.
+- **Pas de clé d'idempotence** chez eSIM Go non plus, et ses commandes ne portent rien de nous qui permette de les chercher. Une commande dont la réponse s'est perdue n'est jamais renvoyée : elle reste `order_unknown` et l'acheteur n'est pas débité (une commande déjà payée passe en remboursement dû au bout d'un jour). Vérifiez dans la console eSIM Go si la commande a été créée et, si oui, révoquez-la là-bas.
 - **Les remboursements sur le solde sont désactivés par défaut** chez eSIM Go : demandez à votre gestionnaire de compte de les activer. Sans cela, un forfait annulé est révoqué sans remboursement.
 - **Le solde n'est pas vérifié** avant une commande.
 
