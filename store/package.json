@@ -39,6 +39,7 @@
   "overrides": {
     "deepmerge": "$deepmerge",
     "dompurify": "3.5.0",
-    "ws": "$ws"
+    "ws": "$ws",
+    "ua-parser-js": "1.0.42"
   }
 }
