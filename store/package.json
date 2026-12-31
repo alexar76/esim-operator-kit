@@ -27,7 +27,7 @@
     "qrcode": "1.5.4",
     "viem": "2.57.10",
     "zod": "4.6.7",
-    "ws": "8.23.2"
+    "ws": "8.23.4"
   },
   "bundleDependencies": [
     "@x402/core",
